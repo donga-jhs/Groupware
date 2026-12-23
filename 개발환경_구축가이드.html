@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개발 환경 구축 가이드</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f3;color:#192e30;font:16px/1.4 "Malgun Gothic",sans-serif}main{width:min(960px,96vw);margin:auto;padding:clamp(10px,4vh,40px) 8px}h1{margin:0 0 16px;font-size:clamp(23px,3.4vw,37px);letter-spacing:-.055em}ol{list-style:none;margin:0;padding:0;border:1px solid #c8d7d4;border-radius:12px;overflow:hidden;background:white}li{display:grid;grid-template-columns:40px minmax(130px,1fr) minmax(0,1.55fr);align-items:center;gap:14px;padding:clamp(6px,1.8vh,15px) 20px;border-bottom:1px solid #e1e9e7}li:last-child{border:0}li:nth-child(4),li:nth-child(6){border-top:2px solid #93b3ab}b{font-size:14px;color:#176958;font-variant-numeric:tabular-nums}h2{margin:0;font-size:clamp(13px,1.8vw,19px);white-space:nowrap}code{font:clamp(12px,1.6vw,16px)/1.25 Consolas,monospace;color:#285759;white-space:nowrap}header{border-top:4px solid #217966;padding-top:10px}@media(max-width:550px){li{grid-template-columns:19px 1fr 1.2fr;gap:4px;padding:9px 6px}main{width:100%}code{font-size:11px}}@media(max-height:440px){main{padding-top:3px}header{padding-top:2px}h1{margin-bottom:4px;font-size:20px}li{padding-top:3px;padding-bottom:3px}}
+</style></head>
+<body class="antialiased"><main class="mx-auto"><header><h1 class="font-bold">개발 환경 구축 가이드</h1></header>
+<ol aria-label="설치 및 실행 순서">
+<li><b>01</b><h2>Windows 도구 설치</h2><code>Git · Node 24 · npm 11</code></li>
+<li><b>02</b><h2>Java 빌드 도구 설치</h2><code>JDK 21 · Maven 3.9.x</code></li>
+<li><b>03</b><h2>저장소 복제</h2><code>git clone &lt;저장소 URL&gt;</code></li>
+<li><b>04</b><h2>사내 DB 서버 준비</h2><code>Linux · PostgreSQL 18</code></li>
+<li><b>05</b><h2>개인 DB·계정 연결</h2><code>JDBC URL · ID · PW</code></li>
+<li><b>06</b><h2>프런트엔드 빌드</h2><code>npm ci → npm run build</code></li>
+<li><b>07</b><h2>업무 API 실행</h2><code>mvn spring-boot:run</code></li>
+<li><b>08</b><h2>로그인·조회 확인</h2><code>서비스 접속 주소</code></li>
+</ol></main></body></html>

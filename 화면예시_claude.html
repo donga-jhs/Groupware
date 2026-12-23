@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>그룹웨어 화면 예시</title>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.21/index.global.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ag-grid-community@35.2.0/dist/ag-grid-community.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator.min.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css">
+<style>
+:root{--ink:#1d2430;--mute:#6b7280;--line:#dfe3ea;--line2:#eef1f5;--accent:#1b4ea8;--soft:#f7f9fc}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"맑은 고딕",sans-serif;background:#f4f6f9;color:var(--ink);line-height:1.6}
+.wrap{max-width:1280px;margin:0 auto;padding:30px 22px 60px}
+h1{font-size:23px;letter-spacing:-.02em}
+.sub{color:var(--mute);font-size:13.5px;margin:4px 0 20px}
+
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:20px}
+.tabs button{appearance:none;border:0;background:none;font:inherit;font-size:14.5px;font-weight:600;
+  color:var(--mute);padding:11px 18px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.panel{display:none;background:#fff;border:1px solid var(--line);border-radius:8px;padding:22px}
+.panel.on{display:block}
+.panel h2{font-size:16.5px;margin-bottom:3px}
+.panel .desc{font-size:13px;color:var(--mute);margin-bottom:16px}
+.panel .desc code{background:#eef2f8;padding:1px 6px;border-radius:3px;font-size:12.5px;color:var(--accent)}
+.foot{font-size:12.5px;color:var(--mute);margin-top:16px;padding-top:13px;border-top:1px solid var(--line2)}
+.err{background:#fdf6f5;border:1px solid #f0d9d6;color:#b1342c;padding:14px 16px;border-radius:6px;font-size:13.5px}
+
+.subtabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.subtabs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 15px;
+  font:inherit;font-size:13px;cursor:pointer;color:#5a6472}
+.subtabs button:hover{background:#f3f6fa}
+.subtabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.sub-panel{display:none}
+.sub-panel.on{display:block}
+
+.bookbar{display:flex;gap:7px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.bookbar button{border:1px solid var(--line);background:#fff;border-radius:5px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}
+.bookbar button:hover{background:#f3f6fa}
+.bookbar span{font-size:12.5px;color:var(--mute)}
+#book{border:1px solid var(--line);border-radius:6px}
+.vis-item.bk-a{background:#e3edfb;border-color:#1b4ea8;color:#163d82}
+.vis-item.bk-b{background:#e4f3ea;border-color:#12663a;color:#0e5330}
+.vis-item.bk-c{background:#fdf0e3;border-color:#8a6212;color:#73510f}
+.vis-item.bk-d{background:#f3e9f7;border-color:#6b3f87;color:#58326e}
+.vis-item{border-radius:4px;font-size:12.5px}
+.vis-labelset .vis-label{font-size:12.5px;color:#4a5461}
+.vis-time-axis .vis-text{font-size:11.5px;color:#78818f}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.chartbox{border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.chartbox b{display:block;font-size:13.5px;margin-bottom:8px}
+.chartbox>div{height:34vh;min-height:230px}
+
+table.cmp{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--line);
+  border-radius:6px;overflow:hidden;margin-bottom:20px}
+table.cmp th,table.cmp td{border-bottom:1px solid var(--line2);padding:8px 11px;text-align:left}
+table.cmp thead th{background:#f2f5fa;font-weight:600;color:#4a5461;border-bottom:1px solid #d9dee6}
+table.cmp td.l{background:#fafbfc;font-weight:600;width:14%}
+table.cmp tr:last-child td{border-bottom:0}
+.ok{color:#12663a;font-weight:700}
+.no{color:#b1342c;font-weight:700}
+.pay{color:#8a6212;font-weight:700}
+
+.btn{border:1px solid var(--line);background:#fff;border-radius:5px;padding:7px 12px;
+  font:inherit;font-size:13px;cursor:pointer;color:#3c4653}
+.btn:hover{background:#f3f6fa}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{background:#17407f}
+
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.toolbar input.q{border:1px solid var(--line);border-radius:5px;padding:7px 11px;font:inherit;font-size:13.5px;width:220px}
+.toolbar input.q:focus{outline:2px solid #c6d8f3;border-color:var(--accent)}
+.toolbar select{border:1px solid var(--line);border-radius:5px;padding:7px 9px;font:inherit;font-size:13px}
+.toolbar .right{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--line);background:#fff;font:inherit;font-size:13px;
+  padding:7px 13px;cursor:pointer;color:#5a6472}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff;font-weight:700}
+.cols{position:relative}
+.cols .pop{position:absolute;right:0;top:36px;background:#fff;border:1px solid var(--line);
+  border-radius:6px;box-shadow:0 6px 20px rgba(20,30,50,.12);padding:8px;z-index:9;min-width:140px}
+.cols .pop label{display:flex;gap:7px;align-items:center;padding:5px 7px;font-size:13px;cursor:pointer;border-radius:4px}
+.cols .pop label:hover{background:#f3f6fa}
+
+.ts-wrap{border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:420px}
+table.ts{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+table.ts th{position:sticky;top:0;z-index:2;background:#f2f5fa;text-align:left;padding:10px 12px;
+  border-bottom:1px solid #d9dee6;font-weight:600;color:#4a5461;cursor:pointer;user-select:none;white-space:nowrap}
+table.ts th.nosort{cursor:default}
+table.ts th:not(.nosort):hover{background:#e9eff8}
+table.ts th .ar{color:var(--accent);margin-left:3px}
+table.ts th .hd{display:flex;align-items:center;gap:3px;position:relative}
+table.ts th.n .hd{justify-content:flex-end}
+table.ts .fbtn{margin-left:auto;border:0;background:none;color:#aab2bf;font:inherit;font-size:10px;
+  padding:2px 4px;border-radius:3px;cursor:pointer;line-height:1}
+table.ts .fbtn:hover{background:#dde5f0;color:var(--accent)}
+table.ts .fbtn.on{color:var(--accent);background:#dbe6f6}
+table.ts .fpop{position:absolute;top:22px;right:0;z-index:20;background:#fff;
+  border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(20,30,50,.16);
+  padding:10px;min-width:190px;cursor:default;font-weight:400}
+table.ts .fttl{font-size:12px;color:var(--mute);margin-bottom:6px}
+table.ts .fin{width:100%;border:1px solid var(--line);border-radius:4px;padding:6px 8px;
+  font:inherit;font-size:13px;font-weight:400;color:var(--ink);background:#fff}
+table.ts .fin:focus{outline:2px solid #c6d8f3;border-color:var(--accent)}
+table.ts .fact{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+table.ts .fact .btn{padding:5px 10px;font-size:12px}
+table.ts td{padding:9px 12px;border-bottom:1px solid var(--line2)}
+table.ts tbody tr{cursor:pointer}
+table.ts tbody tr:hover{background:#fafbfd}
+table.ts tbody tr.sel{background:#eef4fc}
+table.ts td.n,table.ts th.n{text-align:right;font-variant-numeric:tabular-nums}
+table.ts td.c,table.ts th.c{text-align:center;width:42px}
+table.ts tfoot td{position:sticky;bottom:0;background:#f7f9fc;border-top:1px solid #d9dee6;
+  font-weight:700;padding:10px 12px}
+.badge{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:10px}
+.badge.w{background:#fdf2e6;color:#9a6512}
+.badge.d{background:#e7f2ec;color:#12663a}
+.badge.r{background:#fbeceb;color:#b1342c}
+.pager{display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px;color:var(--mute)}
+.pager .right{margin-left:auto}
+.detail{margin-top:14px;border:1px solid #c9d8ee;background:#f6f9fe;border-radius:6px;padding:14px 16px}
+.detail h3{font-size:14.5px;margin-bottom:8px}
+.detail dl{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:7px 14px;font-size:13px}
+.detail dt{color:var(--mute)}
+.detail dd{color:var(--ink);font-weight:600}
+
+.ed-tb{display:flex;gap:3px;border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;
+  padding:7px 8px;background:var(--soft);flex-wrap:wrap;align-items:center}
+.ed-tb button{border:1px solid transparent;background:none;font:inherit;font-size:12.5px;
+  padding:5px 9px;border-radius:4px;cursor:pointer;color:#495260}
+.ed-tb button:hover{background:#e8edf5}
+.ed-tb button.on{background:#dbe6f6;border-color:#b9cdeb;color:var(--accent);font-weight:700}
+.ed-tb .sep{width:1px;height:18px;background:var(--line);margin:0 5px}
+.ProseMirror{border:1px solid var(--line);border-radius:0 0 6px 6px;min-height:300px;padding:16px 18px;outline:none;font-size:14.5px}
+.ProseMirror p{margin:0 0 9px}
+.ProseMirror h2{font-size:19px;margin:14px 0 8px}
+.ProseMirror h3{font-size:16px;margin:12px 0 6px}
+.ProseMirror ul,.ProseMirror ol{padding-left:22px;margin-bottom:9px}
+.ProseMirror blockquote{border-left:3px solid #c6d2e2;padding-left:12px;color:var(--mute);margin:0 0 9px}
+.ProseMirror img{max-width:100%;border-radius:4px}
+.ProseMirror a{color:var(--accent);text-decoration:underline}
+.ProseMirror table{border-collapse:collapse;width:100%;margin:10px 0}
+.ProseMirror th,.ProseMirror td{border:1px solid #c9d0da;padding:6px 9px;font-size:13.5px}
+.ProseMirror th{background:#f2f5fa;font-weight:600}
+.ed-bar{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:12.5px;color:var(--mute)}
+.ed-bar .right{margin-left:auto;display:flex;gap:8px}
+.out{margin-top:12px;border:1px solid var(--line);border-radius:6px;background:#1e2430;color:#cfd8e6;
+  padding:12px 14px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:200px;overflow:auto}
+
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
+.legend label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.legend i{width:11px;height:11px;border-radius:3px;display:block}
+#cal{font-size:13.5px}
+.fc .fc-toolbar-title{font-size:17px}
+.fc .fc-button-primary{background:var(--accent);border-color:var(--accent);font-size:13px}
+.fc .fc-button-primary:hover{background:#17407f;border-color:#17407f}
+.fc .fc-daygrid-event{font-size:12px;padding:1px 4px}
+</style></head><body>
+<div class="wrap">
+  <h1>그룹웨어 화면 예시</h1>
+  <p class="sub">선정한 오픈소스를 실제로 불러와 동작시킨 화면. 모든 기능이 실제로 작동한다.</p>
+
+  <div class="tabs">
+    <button class="on" data-t="grid">목록 · 그리드</button>
+    <button data-t="editor">본문 작성 (TipTap)</button>
+    <button data-t="cal">일정 (FullCalendar)</button>
+    <button data-t="book">예약 현황표 (vis-timeline)</button>
+    <button data-t="chart">통계 차트 (ECharts)</button>
+  </div>
+
+  <section class="panel on" id="p-grid">
+    <h2>결재함 목록</h2>
+    <p class="desc">같은 데이터 18건을 네 가지 그리드로 각각 그렸다. 탭을 바꿔가며 비교한다.</p>
+
+    <table class="cmp">
+      <thead><tr><th style="width:14%">항목</th><th>TanStack Table</th><th>AG Grid Community</th><th>Tabulator</th><th>MUI X DataGrid</th></tr></thead>
+      <tbody>
+        <tr><td class="l">라이선스</td><td class="ok">MIT</td><td class="ok">MIT</td><td class="ok">MIT</td><td class="ok">MIT</td></tr>
+        <tr><td class="l">월 내려받기</td><td>1억 5,826만</td><td>1,748만</td><td>113만</td><td>1,939만</td></tr>
+        <tr><td class="l">기본 디자인</td><td>없음. 전부 직접</td><td>단정함</td><td>무난함</td><td>깔끔함</td></tr>
+        <tr><td class="l">디자인 자유도</td><td class="ok">완전 자유</td><td>테마 · CSS 변수</td><td>테마 CSS 교체</td><td>테마 설정</td></tr>
+        <tr><td class="l">유료 벽</td><td class="ok">없음</td><td class="pay">그룹핑 · 피벗 · 엑셀</td><td class="ok">없음</td><td class="pay">Pro $299/년부터</td></tr>
+        <tr><td class="l">프레임워크</td><td>React · Vue · 기타</td><td>React · Angular · Vue · 순수 JS</td><td>순수 JS</td><td class="no">React 전용</td></tr>
+      </tbody>
+    </table>
+
+    <div class="subtabs">
+      <button class="on" data-g="ts">TanStack Table</button>
+      <button data-g="ag">AG Grid</button>
+      <button data-g="tb">Tabulator</button>
+      <button data-g="mui">MUI DataGrid</button>
+    </div>
+
+    <div class="sub-panel on" id="g-ts">
+      <p class="desc">정렬 · 전체 검색 · 칸별 필터 · 다중 선택 · 페이징. <b>기본 디자인이 없다.</b> 머리글의 ▽ 를 누르면 필터 팝업이 열린다. 팝업 · 배지 · 머리글 고정 모두 직접 만든 것이다. <code>@tanstack/react-table 8.21.3</code></p>
+      <div id="ts"></div>
+    </div>
+
+    <div class="sub-panel" id="g-ag">
+      <p class="desc">정렬 · 전체 검색 · 칸별 필터 · 다중 선택 · 페이징. <b>AG Grid 기본 테마 그대로다.</b> 머리글을 끌어 순서를 바꾸고 경계를 끌어 너비를 조절한다. <code>ag-grid-community 35.2.0</code></p>
+      <div class="toolbar">
+        <input class="q" id="ag-q" placeholder="전체 검색">
+        <span class="right">칸 너비 조절 · 순서 변경 · 칸별 필터가 기본으로 된다</span>
+      </div>
+      <div id="ag" style="height:420px"></div>
+    </div>
+
+    <div class="sub-panel" id="g-tb">
+      <p class="desc">정렬 · 전체 검색 · 칸별 필터 · 다중 선택 · 페이징. <b>Tabulator 기본 테마 그대로다.</b> 순수 자바스크립트라 React 없이 돌아간다. <code>tabulator-tables 6.3.1</code></p>
+      <div class="toolbar">
+        <input class="q" id="tb-q" placeholder="전체 검색">
+        <span class="right">머리글을 누르면 정렬된다</span>
+      </div>
+      <div id="tb"></div>
+    </div>
+
+    <div class="sub-panel" id="g-mui">
+      <p class="desc">정렬 · 전체 검색 · 칸별 필터 · 다중 선택 · 페이징. <b>Material 디자인 그대로다.</b> 검색 · 칸 설정 · 필터가 위쪽 도구 모음에 모여 있다. <code>@mui/x-data-grid 7.28.3</code></p>
+      <div id="mui" style="min-height:420px"></div>
+    </div>
+
+    <p class="foot">네 그리드 모두 정렬 · 전체 검색 · 칸별 필터 · 다중 선택 · 페이징을 똑같이 넣었다. 디자인은 손대지 않고 각자의 기본 테마를 그대로 두었다. TanStack 만 기본 테마가 없어 직접 만든 화면이다.</p>
+  </section>
+
+  <section class="panel" id="p-editor">
+    <h2>기안 본문 작성</h2>
+    <p class="desc">서식 · 제목 · 목록 · 인용 · 정렬 · 표 삽입 · 링크 · 이미지 · 글자수 · 저장 결과 확인. <code>@tiptap/react 3.32.0</code></p>
+    <div id="editor"></div>
+    <p class="foot">도구 모음은 전부 직접 만든 것이다. 편집기는 알맹이만 제공하므로 버튼 구성과 디자인을 원하는 대로 짠다.</p>
+  </section>
+
+  <section class="panel" id="p-cal">
+    <h2>일정 · 회의실 예약</h2>
+    <p class="desc">끌어서 일정 추가 · 일정 옮기기 · 기간 늘리기 · 종류별 걸러보기 · 월 · 주 · 목록 전환. <code>fullcalendar 6.1.21</code></p>
+    <div class="legend" id="legend"></div>
+    <div id="cal"></div>
+    <p class="foot">개인·부서 일정과 회의실 예약을 같은 달력에서 본다. 회의실을 행으로 나열하는 가로 막대 보기는 유료 기능이라, 그 화면만 옆 탭의 vis-timeline 으로 만든다.</p>
+  </section>
+
+  <section class="panel" id="p-book">
+    <h2>회의실 · 차량 예약 현황</h2>
+    <p class="desc">왼쪽에 자원, 가로축에 시간. 막대를 끌어 옮기거나 늘려 예약을 바꾼다. 빈 곳을 두 번 누르면 새 예약. <code>vis-timeline 7.7.3</code></p>
+    <div class="bookbar">
+      <button id="bk-today">오늘</button>
+      <button id="bk-day">하루</button>
+      <button id="bk-week">한 주</button>
+      <span id="bk-msg"></span>
+    </div>
+    <div id="book"></div>
+    <p class="foot">FullCalendar 로 같은 화면을 만들려면 유료 판이 필요하다. 이 화면만 vis-timeline 으로 따로 만들면 비용이 들지 않는다. 예약 가능 시간·중복 판정·승인 규칙은 직접 만든다.</p>
+  </section>
+
+  <section class="panel" id="p-chart">
+    <h2>결재 통계</h2>
+    <p class="desc">관리자 통계 화면에 들어갈 그래프 네 가지. 막대를 눌러보거나 범례를 끄고 켜 본다. <code>echarts 5.5.1</code></p>
+    <div class="charts">
+      <div class="chartbox"><b>부서별 결재 건수</b><div id="ch1"></div></div>
+      <div class="chartbox"><b>월별 처리 추이</b><div id="ch2"></div></div>
+      <div class="chartbox"><b>결재 상태 비율</b><div id="ch3"></div></div>
+      <div class="chartbox"><b>평균 처리 시간(시간)</b><div id="ch4"></div></div>
+    </div>
+    <p class="foot">유명한 Highcharts 는 납품 제품에 넣으면 유료다. ECharts 는 Apache 2.0 이라 그대로 넘겨도 된다.</p>
+  </section>
+</div>
+
+<script type="module">
+import React, { useState, useMemo } from "https://esm.sh/react@18.3.1";
+import { createRoot } from "https://esm.sh/react-dom@18.3.1/client";
+import {
+  useReactTable, getCoreRowModel, getSortedRowModel,
+  getFilteredRowModel, getPaginationRowModel, flexRender
+} from "https://esm.sh/@tanstack/react-table@8.21.3?deps=react@18.3.1";
+import { useEditor, EditorContent } from "https://esm.sh/@tiptap/react@3.32.0?deps=react@18.3.1,react-dom@18.3.1";
+import StarterKit from "https://esm.sh/@tiptap/starter-kit@3.32.0";
+import { Table, TableRow, TableCell, TableHeader } from "https://esm.sh/@tiptap/extension-table@3.32.0";
+import Link from "https://esm.sh/@tiptap/extension-link@3.32.0";
+import Image from "https://esm.sh/@tiptap/extension-image@3.32.0";
+import TextAlign from "https://esm.sh/@tiptap/extension-text-align@3.32.0";
+
+const h = React.createElement;
+
+const RAW = [
+  ["2026-0412","비품 구매 요청","김상현","총무팀","진행",1240000,"2026-11-24"],
+  ["2026-0411","출장 신청서","박지은","영업1팀","완료",380000,"2026-11-24"],
+  ["2026-0410","외주 계약 승인","이도윤","개발팀","진행",8500000,"2026-11-23"],
+  ["2026-0409","교육비 집행","최하늘","인사팀","완료",600000,"2026-11-23"],
+  ["2026-0408","회의실 증설 공사","정민호","총무팀","반려",21000000,"2026-11-22"],
+  ["2026-0407","광고비 집행 요청","한서윤","마케팅팀","완료",4700000,"2026-11-22"],
+  ["2026-0406","연차 사용 신청","오태경","개발팀","완료",0,"2026-11-21"],
+  ["2026-0405","서버 임대 계약","김상현","개발팀","진행",3600000,"2026-11-21"],
+  ["2026-0404","명절 선물 구매","박지은","총무팀","완료",5200000,"2026-11-20"],
+  ["2026-0403","사무용품 정기 구매","이도윤","총무팀","완료",870000,"2026-11-20"],
+  ["2026-0402","신입 채용 공고","최하늘","인사팀","진행",0,"2026-11-19"],
+  ["2026-0401","노트북 교체","정민호","개발팀","반려",12400000,"2026-11-19"],
+  ["2026-0400","전시회 부스 임차","한서윤","마케팅팀","완료",9800000,"2026-11-18"],
+  ["2026-0399","출장 정산","오태경","영업1팀","완료",420000,"2026-11-18"],
+  ["2026-0398","사내 행사 대관","김상현","총무팀","진행",3100000,"2026-11-17"],
+  ["2026-0397","보안 솔루션 갱신","이도윤","개발팀","완료",15600000,"2026-11-17"],
+  ["2026-0396","복지포인트 지급","최하늘","인사팀","완료",24000000,"2026-11-16"],
+  ["2026-0395","브로슈어 제작","한서윤","마케팅팀","반려",2800000,"2026-11-16"],
+];
+const DATA = RAW.map(r => ({ 문서번호:r[0], 제목:r[1], 기안자:r[2], 부서:r[3],
+  상태:r[4], 금액:r[5], 기안일:r[6] }));
+const ST = { 진행:'w', 완료:'d', 반려:'r' };
+const SC = { 진행:'#9a6512', 완료:'#12663a', 반려:'#b1342c' };
+const won = n => n === 0 ? "—" : n.toLocaleString("ko-KR");
+
+/* 큰 탭 */
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.panel').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.getElementById('p-' + b.dataset.t).classList.add('on');
+    if (b.dataset.t === 'cal' && window.__cal) window.__cal.updateSize();
+    if (b.dataset.t === 'book') drawBooking();
+    if (b.dataset.t === 'chart') drawCharts();
+  };
+});
+
+/* 그리드 작은 탭 */
+const drawn = { ag:false, tb:false, mui:false };
+document.querySelectorAll('.subtabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.subtabs button').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.sub-panel').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.getElementById('g-' + b.dataset.g).classList.add('on');
+    const g = b.dataset.g;
+    if (g === 'ag' && !drawn.ag) { drawn.ag = true; drawAg(); }
+    if (g === 'tb' && !drawn.tb) { drawn.tb = true; drawTb(); }
+    if (g === 'mui' && !drawn.mui) { drawn.mui = true; drawMui(); }
+  };
+});
+
+/* ========== TanStack ========== */
+function Grid() {
+  const [sorting, setSorting] = useState([{ id:"문서번호", desc:true }]);
+  const [filter, setFilter] = useState("");
+  const [colFilters, setColFilters] = useState([]);
+  const [openF, setOpenF] = useState(null);
+  const [stat, setStat] = useState("전체");
+  const [sel, setSel] = useState({});
+  const [vis, setVis] = useState({});
+  const [showCols, setShowCols] = useState(false);
+  const [row, setRow] = useState(null);
+  const [page, setPage] = useState({ pageIndex:0, pageSize:8 });
+
+  const rows = useMemo(
+    () => stat === "전체" ? DATA : DATA.filter(x => x.상태 === stat), [stat]);
+
+  const columns = useMemo(() => [
+    { id:"sel", enableSorting:false, meta:{ c:true },
+      header: ({ table }) => h("input", { type:"checkbox",
+        checked: table.getIsAllRowsSelected(),
+        onChange: table.getToggleAllRowsSelectedHandler() }),
+      cell: ({ row }) => h("input", { type:"checkbox",
+        checked: row.getIsSelected(),
+        onChange: row.getToggleSelectedHandler(),
+        onClick: e => e.stopPropagation() }) },
+    { accessorKey:"문서번호", header:"문서번호" },
+    { accessorKey:"제목", header:"제목" },
+    { accessorKey:"기안자", header:"기안자" },
+    { accessorKey:"부서", header:"부서" },
+    { accessorKey:"상태", header:"상태",
+      cell: c => h("span", { className:"badge " + ST[c.getValue()] }, c.getValue()) },
+    { accessorKey:"금액", header:"금액", meta:{ n:true }, cell: c => won(c.getValue()) },
+    { accessorKey:"기안일", header:"기안일" },
+  ], []);
+
+  const table = useReactTable({
+    data: rows, columns,
+    state: { sorting, globalFilter:filter, columnFilters:colFilters, rowSelection:sel,
+             columnVisibility:vis, pagination:page },
+    onSortingChange: setSorting,
+    onGlobalFilterChange: setFilter,
+    onColumnFiltersChange: setColFilters,
+    onRowSelectionChange: setSel,
+    onColumnVisibilityChange: setVis,
+    onPaginationChange: setPage,
+    enableRowSelection: true,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+  });
+
+  const shown = table.getFilteredRowModel().rows;
+  const picked = table.getSelectedRowModel().rows;
+  const sum = (picked.length ? picked : shown).reduce((a, r) => a + r.original.금액, 0);
+  const visCount = table.getVisibleLeafColumns().length;
+
+  const csv = () => {
+    const cols = table.getVisibleLeafColumns().filter(c => c.id !== "sel");
+    const head = cols.map(c => c.id).join(",");
+    const body = shown.map(r => cols.map(c => {
+      const v = r.original[c.id];
+      return typeof v === "string" && v.includes(",") ? '"' + v + '"' : v;
+    }).join(",")).join("\n");
+    const blob = new Blob(["﻿" + head + "\n" + body], { type:"text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "결재함.csv"; a.click();
+  };
+
+  return h(React.Fragment, null,
+    h("div", { className:"toolbar" },
+      h("input", { className:"q", placeholder:"제목 · 기안자 · 부서 검색",
+        value:filter, onChange:e => setFilter(e.target.value) }),
+      h("div", { className:"seg" }, ["전체","진행","완료","반려"].map(s =>
+        h("button", { key:s, className: stat === s ? "on" : "",
+          onClick: () => { setStat(s); setPage(p => ({ ...p, pageIndex:0 })); } }, s))),
+      h("div", { className:"right" },
+        h("select", { value:page.pageSize,
+          onChange:e => setPage({ pageIndex:0, pageSize:Number(e.target.value) }) },
+          [8,15,30].map(n => h("option", { key:n, value:n }, n + "건씩"))),
+        h("div", { className:"cols" },
+          h("button", { className:"btn", onClick:() => setShowCols(v => !v) }, "칸 설정"),
+          showCols ? h("div", { className:"pop" },
+            table.getAllLeafColumns().filter(c => c.id !== "sel").map(c =>
+              h("label", { key:c.id },
+                h("input", { type:"checkbox", checked:c.getIsVisible(),
+                  onChange:c.getToggleVisibilityHandler() }), c.id))) : null),
+        h("button", { className:"btn pri", onClick:csv }, "CSV 내려받기"))),
+    h("div", { className:"ts-wrap" },
+      h("table", { className:"ts" },
+        h("thead", null, table.getHeaderGroups().map(g =>
+          h("tr", { key:g.id }, g.headers.map(hd => {
+            const col = hd.column;
+            const has = !!col.getFilterValue();
+            return h("th", { key:hd.id,
+                className: (col.columnDef.meta?.n ? "n " : "") +
+                           (col.columnDef.meta?.c ? "c " : "") +
+                           (col.getCanSort() ? "" : "nosort"),
+                onClick: col.getToggleSortingHandler() },
+              h("span", { className:"hd" },
+                flexRender(col.columnDef.header, hd.getContext()),
+                h("span", { className:"ar" },
+                  ({ asc:"▲", desc:"▼" })[col.getIsSorted()] || ""),
+                col.id === "sel" ? null :
+                  h("button", {
+                    className: "fbtn" + (has ? " on" : ""),
+                    title: "필터",
+                    onClick: e => { e.stopPropagation();
+                      setOpenF(openF === col.id ? null : col.id); } }, "▽"),
+                openF === col.id ? h("div", { className:"fpop",
+                    onClick: e => e.stopPropagation() },
+                  h("div", { className:"fttl" }, col.id + " 필터"),
+                  h("input", { className:"fin", autoFocus:true,
+                    placeholder:"포함하는 값",
+                    value: col.getFilterValue() ?? "",
+                    onChange: e => col.setFilterValue(e.target.value) }),
+                  h("div", { className:"fact" },
+                    h("button", { className:"btn",
+                      onClick:() => col.setFilterValue(undefined) }, "지우기"),
+                    h("button", { className:"btn pri",
+                      onClick:() => setOpenF(null) }, "닫기"))) : null
+              ));
+          })))),
+        h("tbody", null, table.getRowModel().rows.map(r =>
+          h("tr", { key:r.id,
+              className: row && row.문서번호 === r.original.문서번호 ? "sel" : "",
+              onClick: () => setRow(r.original) },
+            r.getVisibleCells().map(c =>
+              h("td", { key:c.id,
+                  className:(c.column.columnDef.meta?.n ? "n " : "") +
+                            (c.column.columnDef.meta?.c ? "c" : "") },
+                flexRender(c.column.columnDef.cell, c.getContext())))))),
+        h("tfoot", null, h("tr", null,
+          h("td", { colSpan: Math.max(visCount - 2, 1) },
+            picked.length ? "선택 " + picked.length + "건" : "전체 " + shown.length + "건"),
+          h("td", { className:"n" }, won(sum)),
+          h("td", null, ""))))),
+    h("div", { className:"pager" },
+      h("button", { className:"btn", onClick:() => table.previousPage(),
+        disabled:!table.getCanPreviousPage() }, "이전"),
+      h("button", { className:"btn", onClick:() => table.nextPage(),
+        disabled:!table.getCanNextPage() }, "다음"),
+      h("span", null, (page.pageIndex + 1) + " / " +
+        Math.max(table.getPageCount(), 1) + " 쪽"),
+      h("span", { className:"right" },
+        picked.length ? picked.length + "건 선택됨" : "행을 누르면 상세가 열린다")),
+    row ? h("div", { className:"detail" },
+      h("h3", null, row.제목),
+      h("dl", null,
+        h("dt", null, "문서번호"), h("dd", null, row.문서번호),
+        h("dt", null, "상태"), h("dd", null, row.상태),
+        h("dt", null, "기안자"), h("dd", null, row.기안자),
+        h("dt", null, "부서"), h("dd", null, row.부서),
+        h("dt", null, "금액"), h("dd", null, won(row.금액) + " 원"),
+        h("dt", null, "기안일"), h("dd", null, row.기안일))) : null
+  );
+}
+createRoot(document.getElementById("ts")).render(h(Grid));
+
+/* ========== AG Grid ========== */
+function drawAg() {
+  try {
+    const api = agGrid.createGrid(document.getElementById("ag"), {
+      rowData: DATA,
+      columnDefs: [
+        { field:"문서번호", width:120 },
+        { field:"제목", flex:1 },
+        { field:"기안자", width:100 },
+        { field:"부서", width:110 },
+        { field:"상태", width:100,
+          cellStyle: p => ({ color: SC[p.value], fontWeight: 700 }) },
+        { field:"금액", width:130, type:"rightAligned",
+          valueFormatter: p => won(p.value) },
+        { field:"기안일", width:120 },
+      ],
+      defaultColDef: { sortable:true, filter:true, resizable:true },
+      rowSelection: { mode:"multiRow" },
+      pagination: true,
+      paginationPageSize: 10,
+      paginationPageSizeSelector: [10, 20, 50],
+    });
+    document.getElementById("ag-q").oninput = e =>
+      api.setGridOption("quickFilterText", e.target.value);
+  } catch (e) {
+    document.getElementById("ag").innerHTML =
+      '<div class="err">AG Grid 를 불러오지 못했습니다. ' + e.message + '</div>';
+  }
+}
+
+/* ========== Tabulator ========== */
+function drawTb() {
+  try {
+    const t = new Tabulator("#tb", {
+      data: DATA,
+      layout: "fitColumns",
+      height: "420px",
+      pagination: true,
+      paginationSize: 10,
+      selectableRows: true,
+      columns: [
+        { formatter:"rowSelection", titleFormatter:"rowSelection", hozAlign:"center",
+          width:42, headerSort:false, cellClick:(e,c) => c.getRow().toggleSelect() },
+        { title:"문서번호", field:"문서번호", width:120, headerFilter:"input" },
+        { title:"제목", field:"제목", headerFilter:"input" },
+        { title:"기안자", field:"기안자", width:100, headerFilter:"input" },
+        { title:"부서", field:"부서", width:110, headerFilter:"input" },
+        { title:"상태", field:"상태", width:100, headerFilter:"input",
+          formatter: c => {
+            c.getElement().style.color = SC[c.getValue()];
+            c.getElement().style.fontWeight = 700;
+            return c.getValue();
+          } },
+        { title:"금액", field:"금액", width:130, hozAlign:"right", headerFilter:"input",
+          formatter: c => won(c.getValue()) },
+        { title:"기안일", field:"기안일", width:120, headerFilter:"input" },
+      ],
+    });
+    document.getElementById("tb-q").oninput = e => {
+      const v = e.target.value;
+      if (!v) { t.clearFilter(); return; }
+      t.setFilter([[
+        { field:"제목", type:"like", value:v },
+        { field:"기안자", type:"like", value:v },
+        { field:"부서", type:"like", value:v },
+        { field:"문서번호", type:"like", value:v },
+      ]]);
+    };
+  } catch (e) {
+    document.getElementById("tb").innerHTML =
+      '<div class="err">Tabulator 를 불러오지 못했습니다. ' + e.message + '</div>';
+  }
+}
+
+/* ========== MUI DataGrid ========== */
+async function drawMui() {
+  const el = document.getElementById("mui");
+  try {
+    const mod = await import(
+      "https://esm.sh/@mui/x-data-grid@7.28.3?deps=react@18.3.1,react-dom@18.3.1,@emotion/react@11.14.0,@emotion/styled@11.14.1");
+    const DataGrid = mod.DataGrid;
+    const GridToolbar = mod.GridToolbar;
+    const rows = DATA.map((d, i) => ({ id:i, ...d }));
+    const cols = [
+      { field:"문서번호", width:120 },
+      { field:"제목", flex:1, minWidth:180 },
+      { field:"기안자", width:100 },
+      { field:"부서", width:110 },
+      { field:"상태", width:100 },
+      { field:"금액", width:130, type:"number", valueFormatter: v => won(v) },
+      { field:"기안일", width:120 },
+    ];
+    createRoot(el).render(
+      h("div", { style:{ height:470, width:"100%" } },
+        h(DataGrid, {
+          rows, columns: cols,
+          checkboxSelection: true,
+          disableRowSelectionOnClick: true,
+          initialState: { pagination: { paginationModel: { pageSize:10 } } },
+          pageSizeOptions: [10, 20, 50],
+          slots: GridToolbar ? { toolbar: GridToolbar } : undefined,
+          slotProps: { toolbar: { showQuickFilter: true } },
+        })));
+  } catch (e) {
+    el.innerHTML = '<div class="err">MUI DataGrid 를 불러오지 못했습니다. ' +
+      e.message + '<br>React 전용이고 의존 라이브러리가 많아 CDN 에서 실패할 수 있습니다.</div>';
+  }
+}
+
+/* ========== 편집기 ========== */
+function Editor() {
+  const [out, setOut] = useState(null);
+  const ed = useEditor({
+    extensions: [
+      StarterKit,
+      Table.configure({ resizable:true }), TableRow, TableHeader, TableCell,
+      Link.configure({ openOnClick:false }),
+      Image,
+      TextAlign.configure({ types:["heading","paragraph"] }),
+    ],
+    content: '<h2>비품 구매 요청</h2>' +
+      '<p>총무팀에서 아래와 같이 비품 구매를 요청드립니다.</p>' +
+      '<table><tbody>' +
+      '<tr><th>품목</th><th>수량</th><th>단가</th></tr>' +
+      '<tr><td>사무용 의자</td><td>12</td><td>180,000</td></tr>' +
+      '<tr><td>모니터 받침대</td><td>20</td><td>35,000</td></tr>' +
+      '</tbody></table>' +
+      '<p>구매 사유는 <strong>신규 입사자 배치</strong>에 따른 추가 수요입니다.</p>' +
+      '<blockquote>예산 항목: 2026년 4분기 사무용품비</blockquote>',
+  });
+  if (!ed) return null;
+
+  const B = (label, on, run) =>
+    h("button", { key:label, className: on ? "on" : "", onClick: run }, label);
+
+  const addLink = () => {
+    const url = prompt("연결할 주소", "https://");
+    if (url) ed.chain().focus().extendMarkRange("link").setLink({ href:url }).run();
+  };
+  const addImage = () => {
+    const url = prompt("이미지 주소", "https://");
+    if (url) ed.chain().focus().setImage({ src:url }).run();
+  };
+
+  const text = ed.getText();
+  return h(React.Fragment, null,
+    h("div", { className:"ed-tb" },
+      B("굵게", ed.isActive("bold"), () => ed.chain().focus().toggleBold().run()),
+      B("기울임", ed.isActive("italic"), () => ed.chain().focus().toggleItalic().run()),
+      B("취소선", ed.isActive("strike"), () => ed.chain().focus().toggleStrike().run()),
+      B("코드", ed.isActive("code"), () => ed.chain().focus().toggleCode().run()),
+      h("span", { className:"sep" }),
+      B("제목1", ed.isActive("heading", { level:2 }), () => ed.chain().focus().toggleHeading({ level:2 }).run()),
+      B("제목2", ed.isActive("heading", { level:3 }), () => ed.chain().focus().toggleHeading({ level:3 }).run()),
+      h("span", { className:"sep" }),
+      B("글머리", ed.isActive("bulletList"), () => ed.chain().focus().toggleBulletList().run()),
+      B("번호", ed.isActive("orderedList"), () => ed.chain().focus().toggleOrderedList().run()),
+      B("인용", ed.isActive("blockquote"), () => ed.chain().focus().toggleBlockquote().run()),
+      h("span", { className:"sep" }),
+      B("왼쪽", ed.isActive({ textAlign:"left" }), () => ed.chain().focus().setTextAlign("left").run()),
+      B("가운데", ed.isActive({ textAlign:"center" }), () => ed.chain().focus().setTextAlign("center").run()),
+      B("오른쪽", ed.isActive({ textAlign:"right" }), () => ed.chain().focus().setTextAlign("right").run()),
+      h("span", { className:"sep" }),
+      B("표 삽입", false, () => ed.chain().focus().insertTable({ rows:3, cols:3, withHeaderRow:true }).run()),
+      B("행 추가", false, () => ed.chain().focus().addRowAfter().run()),
+      B("열 추가", false, () => ed.chain().focus().addColumnAfter().run()),
+      B("표 삭제", false, () => ed.chain().focus().deleteTable().run()),
+      h("span", { className:"sep" }),
+      B("링크", ed.isActive("link"), addLink),
+      B("이미지", false, addImage),
+      h("span", { className:"sep" }),
+      B("실행취소", false, () => ed.chain().focus().undo().run()),
+      B("다시실행", false, () => ed.chain().focus().redo().run())),
+    h(EditorContent, { editor: ed }),
+    h("div", { className:"ed-bar" },
+      h("span", null, text.replace(/\s/g, "").length + "자 · " +
+        text.split(/\s+/).filter(Boolean).length + "단어"),
+      h("div", { className:"right" },
+        out ? h("button", { className:"btn", onClick:() => setOut(null) }, "닫기") : null,
+        h("button", { className:"btn pri", onClick:() => setOut(ed.getHTML()) }, "저장 결과 보기"))),
+    out ? h("div", { className:"out" }, out) : null
+  );
+}
+createRoot(document.getElementById("editor")).render(h(Editor));
+
+/* ========== 달력 ========== */
+const KIND = { 업무:"#1b4ea8", 회의실:"#12663a", 교육:"#8a6212", 마감:"#b1342c" };
+const today = new Date();
+const d = n => new Date(today.getFullYear(), today.getMonth(), n).toLocaleDateString("sv-SE");
+const EV = [
+  { title:"주간 업무보고", start:d(3), kind:"업무" },
+  { title:"회의실 A — 임원회의", start:d(5), kind:"회의실" },
+  { title:"전사 워크숍", start:d(9), end:d(11), kind:"교육" },
+  { title:"회의실 B — 사내 교육", start:d(12), kind:"회의실" },
+  { title:"월말 결산 마감", start:d(16), kind:"마감" },
+  { title:"신입 면접", start:d(18), kind:"업무" },
+  { title:"회의실 A — 제안 발표", start:d(23), kind:"회의실" },
+  { title:"보안 교육", start:d(25), kind:"교육" },
+  { title:"급여 지급일", start:d(26), kind:"마감" },
+].map(e => ({ title:e.title, start:e.start, end:e.end,
+  backgroundColor:KIND[e.kind], borderColor:KIND[e.kind],
+  extendedProps:{ kind:e.kind } }));
+
+const cal = new FullCalendar.Calendar(document.getElementById("cal"), {
+  initialView:"dayGridMonth",
+  locale:"ko",
+  height:580,
+  selectable:true,
+  editable:true,
+  eventResizableFromStart:true,
+  dayMaxEvents:3,
+  headerToolbar:{ left:"prev,next today", center:"title",
+                  right:"dayGridMonth,timeGridWeek,listMonth" },
+  buttonText:{ today:"오늘", month:"월", week:"주", list:"목록" },
+  events: EV,
+  select(info) {
+    const t = prompt("일정 제목을 입력하세요");
+    if (t) cal.addEvent({ title:t, start:info.start, end:info.end,
+      backgroundColor:KIND["업무"], borderColor:KIND["업무"],
+      extendedProps:{ kind:"업무" } });
+    cal.unselect();
+  },
+  eventClick(info) {
+    if (confirm("'" + info.event.title + "'\n\n이 일정을 삭제할까요?")) info.event.remove();
+  },
+});
+cal.render();
+window.__cal = cal;
+
+const lg = document.getElementById("legend");
+Object.keys(KIND).forEach(k => {
+  const l = document.createElement("label");
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; cb.checked = true;
+  const sw = document.createElement("i");
+  sw.style.background = KIND[k];
+  l.appendChild(cb); l.appendChild(sw);
+  l.appendChild(document.createTextNode(k));
+  cb.onchange = () => {
+    cal.getEvents().forEach(ev => {
+      if (ev.extendedProps.kind === k) ev.setProp("display", cb.checked ? "auto" : "none");
+    });
+  };
+  lg.appendChild(l);
+});
+
+/* ───────── 예약 현황표 (vis-timeline) ───────── */
+let bookTl = null;
+function drawBooking() {
+  if (bookTl) { bookTl.redraw(); return; }
+
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  const at = (day, h, m) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, h, m || 0);
+
+  const groups = new vis.DataSet([
+    { id: "r1", content: "대회의실 (20인)" },
+    { id: "r2", content: "소회의실 A (6인)" },
+    { id: "r3", content: "소회의실 B (6인)" },
+    { id: "r4", content: "세미나실 (40인)" },
+    { id: "c1", content: "업무차량 1호" },
+    { id: "c2", content: "업무차량 2호" },
+  ]);
+
+  const items = new vis.DataSet([
+    { id: 1, group: "r1", content: "임원 회의",      start: at(0, 9),  end: at(0, 11), className: "bk-a" },
+    { id: 2, group: "r1", content: "분기 실적 보고",  start: at(0, 14), end: at(0, 16), className: "bk-a" },
+    { id: 3, group: "r2", content: "전산팀 주간",     start: at(0, 10), end: at(0, 11), className: "bk-b" },
+    { id: 4, group: "r2", content: "면접",            start: at(0, 13), end: at(0, 15), className: "bk-c" },
+    { id: 5, group: "r3", content: "영업 협의",       start: at(0, 9, 30), end: at(0, 12), className: "bk-b" },
+    { id: 6, group: "r4", content: "신입 교육",       start: at(0, 9),  end: at(0, 18), className: "bk-d" },
+    { id: 7, group: "c1", content: "출장 — 대전",     start: at(0, 8),  end: at(0, 17), className: "bk-c" },
+    { id: 8, group: "c2", content: "자재 수령",       start: at(0, 13), end: at(0, 15), className: "bk-c" },
+    { id: 9, group: "r1", content: "노조 협의",       start: at(1, 10), end: at(1, 12), className: "bk-a" },
+    { id: 10, group: "r3", content: "고객 미팅",      start: at(1, 14), end: at(1, 16), className: "bk-b" },
+  ]);
+
+  const msg = document.getElementById("bk-msg");
+  const say = t => { msg.textContent = t; };
+
+  bookTl = new vis.Timeline(document.getElementById("book"), items, groups, {
+    locale: "ko",
+    stack: false,
+    editable: { add: true, updateTime: true, updateGroup: true, remove: true },
+    orientation: "top",
+    margin: { item: 6 },
+    zoomMin: 1000 * 60 * 60 * 2,
+    zoomMax: 1000 * 60 * 60 * 24 * 14,
+    start: at(0, 7),
+    end: at(0, 20),
+    onAdd: (item, cb) => {
+      const name = prompt("예약 내용", "새 예약");
+      if (!name) return cb(null);
+      item.content = name;
+      item.end = new Date(item.start.getTime() + 60 * 60 * 1000);
+      item.className = "bk-b";
+      say("새 예약 — " + name);
+      cb(item);
+    },
+    onMove: (item, cb) => {
+      const clash = items.get({
+        filter: o => o.id !== item.id && o.group === item.group &&
+                     o.start < item.end && item.start < o.end,
+      });
+      if (clash.length) { say("이미 예약이 있습니다 — " + clash[0].content); return cb(null); }
+      say(item.content + " 옮김");
+      cb(item);
+    },
+    onRemove: (item, cb) => { say(item.content + " 취소"); cb(item); },
+  });
+
+  const day = () => { bookTl.setWindow(at(0, 7), at(0, 20)); };
+  document.getElementById("bk-today").onclick = day;
+  document.getElementById("bk-day").onclick = day;
+  document.getElementById("bk-week").onclick = () => bookTl.setWindow(at(0, 7), at(5, 20));
+  say("막대를 끌어 옮기거나 빈 곳을 두 번 눌러보세요");
+}
+
+/* ───────── 통계 차트 (ECharts) ───────── */
+let chartsDrawn = false;
+function drawCharts() {
+  const boxes = ["ch1", "ch2", "ch3", "ch4"].map(id => echarts.getInstanceByDom(document.getElementById(id)));
+  if (chartsDrawn) { boxes.forEach(c => c && c.resize()); return; }
+  chartsDrawn = true;
+
+  const C = ["#1b4ea8", "#12663a", "#8a6212", "#b1342c", "#5a6472"];
+  const base = { textStyle: { fontFamily: '"Malgun Gothic",system-ui,sans-serif' },
+                 grid: { left: 48, right: 18, top: 34, bottom: 28 } };
+
+  echarts.init(document.getElementById("ch1")).setOption(Object.assign({}, base, {
+    tooltip: { trigger: "axis" },
+    xAxis: { type: "category", data: ["전산팀", "영업1팀", "영업2팀", "회계팀", "인사팀", "총무팀"] },
+    yAxis: { type: "value" },
+    series: [{ type: "bar", data: [42, 68, 51, 37, 22, 29], itemStyle: { color: C[0] },
+               label: { show: true, position: "top", fontSize: 11 } }],
+  }));
+
+  echarts.init(document.getElementById("ch2")).setOption(Object.assign({}, base, {
+    tooltip: { trigger: "axis" },
+    legend: { data: ["상신", "완료", "반려"], top: 0 },
+    xAxis: { type: "category", data: ["6월", "7월", "8월", "9월", "10월", "11월"] },
+    yAxis: { type: "value" },
+    series: [
+      { name: "상신", type: "line", smooth: true, data: [120, 132, 101, 134, 158, 167], itemStyle: { color: C[0] } },
+      { name: "완료", type: "line", smooth: true, data: [110, 125, 96, 128, 149, 155], itemStyle: { color: C[1] } },
+      { name: "반려", type: "line", smooth: true, data: [10, 7, 5, 6, 9, 12], itemStyle: { color: C[3] } },
+    ],
+  }));
+
+  echarts.init(document.getElementById("ch3")).setOption({
+    textStyle: base.textStyle,
+    tooltip: { trigger: "item", formatter: "{b} {c}건 ({d}%)" },
+    legend: { bottom: 0 },
+    series: [{
+      type: "pie", radius: ["42%", "68%"], center: ["50%", "45%"],
+      label: { formatter: "{b}\n{d}%", fontSize: 11 },
+      data: [
+        { name: "완료", value: 155, itemStyle: { color: C[1] } },
+        { name: "진행", value: 38, itemStyle: { color: C[2] } },
+        { name: "반려", value: 12, itemStyle: { color: C[3] } },
+      ],
+    }],
+  });
+
+  echarts.init(document.getElementById("ch4")).setOption(Object.assign({}, base, {
+    tooltip: { trigger: "axis" },
+    grid: { left: 86, right: 24, top: 20, bottom: 28 },
+    xAxis: { type: "value" },
+    yAxis: { type: "category", data: ["총무팀", "인사팀", "회계팀", "영업2팀", "영업1팀", "전산팀"] },
+    series: [{ type: "bar", data: [3.2, 5.1, 7.4, 11.8, 14.2, 19.6],
+               itemStyle: { color: p => p.value > 12 ? C[3] : C[0] },
+               label: { show: true, position: "right", fontSize: 11 } }],
+  }));
+
+  window.addEventListener("resize", () => {
+    ["ch1", "ch2", "ch3", "ch4"].forEach(id => {
+      const c = echarts.getInstanceByDom(document.getElementById(id));
+      if (c) c.resize();
+    });
+  });
+}
+
+</script>
+</body></html>

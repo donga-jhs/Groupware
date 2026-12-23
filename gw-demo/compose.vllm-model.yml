@@ -1,0 +1,19 @@
+services:
+  vllm:
+    image: ${GW_VLLM_GPU_IMAGE:?Set a supported vLLM GPU image tag}
+    command:
+      - ${GW_VLLM_MODEL:?Set the official model ID}
+      - --max-model-len
+      - ${GW_VLLM_CONTEXT:-8192}
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      VLLM_API_KEY: ${GW_AI_API_KEY:-}
+    ports:
+      - "127.0.0.1:${GW_VLLM_PORT:?Set a model port}:8000"
+    gpus: all
+    shm_size: 2gb
+    volumes:
+      - model-cache:/root/.cache/huggingface
+
+volumes:
+  model-cache:

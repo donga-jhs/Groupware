@@ -1,0 +1,8 @@
+{
+  "title": "비품 구매 요청",
+  "drafterId": "hong",
+  "teamLeaderId": "kim",
+  "agreeUserIds": ["lee", "park"],
+  "deptHeadId": "choi",
+  "referenceUserIds": ["jung", "seo"]
+}

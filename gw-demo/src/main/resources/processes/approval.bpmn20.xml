@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://donga.com/groupware">
+
+  <!-- 전자결재 기본 흐름 : 상신 → 팀장 결재 → 합의(병렬) → 부서장 결재 → 완료
+       반려되면 기안자에게 돌아가고, 보완 후 다시 팀장부터 -->
+  <process id="approval" name="전자결재" isExecutable="true">
+
+    <startEvent id="start"/>
+    <sequenceFlow id="s1" sourceRef="start" targetRef="routeMode"/>
+    <exclusiveGateway id="routeMode" default="legacyRoute"/>
+    <sequenceFlow id="legacyRoute" sourceRef="routeMode" targetRef="teamLeaderTask"/>
+    <sequenceFlow id="orderedRoute" sourceRef="routeMode" targetRef="orderedTask">
+      <conditionExpression xsi:type="tFormalExpression">${ordered}</conditionExpression>
+    </sequenceFlow>
+    <userTask id="orderedTask" name="${lineStep.label}" flowable:assignee="${lineStep.userId}"
+              flowable:category="${lineStep.role}">
+      <multiInstanceLoopCharacteristics isSequential="true" flowable:collection="${approvalSteps}"
+                                        flowable:elementVariable="lineStep">
+        <completionCondition>${!approved}</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <sequenceFlow id="orderedEnd" sourceRef="orderedTask" targetRef="done"/>
+
+    <!-- 1단계 : 팀장 결재. 결재자는 상신할 때 변수로 넣는다 -->
+    <userTask id="teamLeaderTask" name="팀장 결재"
+              flowable:assignee="${teamLeaderId}"
+              flowable:category="결재"/>
+    <sequenceFlow id="s2" sourceRef="teamLeaderTask" targetRef="teamLeaderGw"/>
+
+    <exclusiveGateway id="teamLeaderGw"/>
+    <sequenceFlow id="s3" sourceRef="teamLeaderGw" targetRef="agreeTask">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="s4" sourceRef="teamLeaderGw" targetRef="fixTask">
+      <conditionExpression xsi:type="tFormalExpression">${!approved}</conditionExpression>
+    </sequenceFlow>
+
+    <!-- 2단계 : 합의. 여러 부서가 동시에 본다.
+         agreeUserIds 가 빈 목록이면 이 단계는 그냥 지나간다.
+         한 명이라도 반려하면(agreeRejected=true) 나머지 합의도 즉시 끝낸다 -->
+    <userTask id="agreeTask" name="합의"
+              flowable:assignee="${agreeUser}"
+              flowable:category="합의">
+      <multiInstanceLoopCharacteristics isSequential="false"
+                                        flowable:collection="${agreeUserIds}"
+                                        flowable:elementVariable="agreeUser">
+        <completionCondition>${agreeRejected}</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </userTask>
+    <sequenceFlow id="s5" sourceRef="agreeTask" targetRef="agreeGw"/>
+
+    <exclusiveGateway id="agreeGw"/>
+    <sequenceFlow id="s6" sourceRef="agreeGw" targetRef="deptHeadTask">
+      <conditionExpression xsi:type="tFormalExpression">${!agreeRejected}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="s7" sourceRef="agreeGw" targetRef="fixTask">
+      <conditionExpression xsi:type="tFormalExpression">${agreeRejected}</conditionExpression>
+    </sequenceFlow>
+
+    <!-- 3단계 : 부서장 결재 -->
+    <userTask id="deptHeadTask" name="부서장 결재"
+              flowable:assignee="${deptHeadId}"
+              flowable:category="결재"/>
+    <sequenceFlow id="s8" sourceRef="deptHeadTask" targetRef="deptHeadGw"/>
+
+    <exclusiveGateway id="deptHeadGw"/>
+    <sequenceFlow id="s9" sourceRef="deptHeadGw" targetRef="done">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="s10" sourceRef="deptHeadGw" targetRef="fixTask">
+      <conditionExpression xsi:type="tFormalExpression">${!approved}</conditionExpression>
+    </sequenceFlow>
+
+    <!-- 반려된 문서 : 기안자가 고쳐서 다시 올린다 -->
+    <userTask id="fixTask" name="기안 보완"
+              flowable:assignee="${drafterId}"
+              flowable:category="기안"/>
+    <sequenceFlow id="s11" sourceRef="fixTask" targetRef="teamLeaderTask"/>
+
+    <endEvent id="done"/>
+  </process>
+</definitions>

@@ -1,0 +1,10 @@
+/* This variable is set only by the approval attachment integration. */
+.main-nav.hasnotebookbar,
+.notebookbar-scroll-wrapper,
+#sidebar-container .deck.jsdialog.sidebar {
+  zoom: var(--gw-office-density, 1);
+}
+
+.hasnotebookbar > #toolbar-row {
+  height: calc(82px * var(--gw-office-density, 1));
+}

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>메일 솔루션 비교</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+:root{
+  --ink:#12161f;
+  --ink2:#39414f;
+  --mute:#7b8494;
+  --line:#e4e8ef;
+  --line2:#f0f3f7;
+  --bg:#ffffff;
+  --accent:#1b4ea8;
+  --accent-soft:#eef3fb;
+  --cr:#1b4ea8;
+  --nv:#8a6212;
+  --good:#12663a;
+  --warn:#b1342c;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0d1219;
+  font-family:"Pretendard Variable",Pretendard,"맑은 고딕","Malgun Gothic",sans-serif;
+  color:var(--ink);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum"}
+
+.slide{display:none;position:relative;height:100%;width:100%;background:var(--bg);
+  padding:7.5vh 7vw 10vh;flex-direction:column}
+.slide.on{display:flex;animation:in .32s cubic-bezier(.22,.61,.36,1)}
+@keyframes in{from{opacity:0;transform:translateY(1.2vh)}to{opacity:1;transform:none}}
+
+.eyebrow{font-size:1.02vw;font-weight:600;letter-spacing:.14em;color:var(--accent);
+  text-transform:uppercase;margin-bottom:1.5vh}
+h2{font-size:2.85vw;font-weight:700;letter-spacing:-.03em;line-height:1.2;color:var(--ink)}
+.rule{width:4.5vw;height:.42vh;background:var(--accent);border-radius:1px;margin:2.2vh 0 3.4vh}
+.body{flex:1;display:flex;flex-direction:column;justify-content:flex-start;min-height:0}
+
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:1.36vw}
+thead th{font-size:1.14vw;font-weight:600;letter-spacing:.02em;color:var(--mute);
+  text-align:left;padding:0 1.3vw 1.3vh;border-bottom:.22vh solid var(--ink)}
+thead th.cr{color:var(--cr)}
+thead th.nv{color:var(--nv)}
+tbody td{padding:1.85vh 1.3vw;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.5}
+tbody tr:last-child td{border-bottom:none}
+td.l{font-weight:600;color:var(--ink);width:19%}
+td.v{color:var(--ink2)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.sum td{border-top:.22vh solid var(--ink);border-bottom:none;font-weight:700;
+  color:var(--ink);padding-top:2vh}
+tr.sum.lead td{font-size:1.75vw;color:var(--accent)}
+
+.tag{display:inline-block;font-size:.95vw;font-weight:700;letter-spacing:.02em;
+  padding:.45vh .55vw;border-radius:.4vh;margin-left:.45vw;vertical-align:middle}
+.tag.own{background:#e7f2ec;color:var(--good)}
+.tag.ext{background:#fbeceb;color:var(--warn)}
+.tag.none{background:#f2f4f7;color:var(--mute)}
+.hl{color:var(--good);font-weight:600}
+.warnx{color:var(--warn);font-weight:600}
+.dim{color:var(--mute)}
+
+.note{font-size:1.08vw;color:var(--mute);line-height:1.65;margin-top:2.4vh}
+.sep{margin:3vh 0 1.4vh;font-size:1.06vw;font-weight:700;letter-spacing:.06em;color:var(--warn)}
+table.mini{font-size:1.2vw}
+table.mini td{padding:1.15vh 1.3vw}
+table.mini td.l{width:19%}
+.note b{color:var(--ink2);font-weight:600}
+
+.terms{margin-top:2.6vh;padding-top:2.2vh;border-top:1px solid var(--line);
+  display:grid;grid-template-columns:1fr 1fr;gap:1.3vh 3vw}
+.terms div{font-size:1.1vw;color:var(--mute);line-height:1.55}
+.terms b{color:var(--accent);font-weight:700;margin-right:.45vw}
+.terms div:nth-child(5){grid-column:1 / -1}
+
+ul{list-style:none}
+li{font-size:1.52vw;line-height:1.6;color:var(--ink2);margin-bottom:2.5vh;
+  padding-left:2.2vw;position:relative}
+li:before{content:"";position:absolute;left:0;top:.95vh;width:.75vw;height:.75vw;
+  border:.22vh solid var(--accent);border-radius:50%}
+li b{color:var(--ink);font-weight:700}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:2.6vw}
+.card{border:1px solid var(--line);border-radius:.8vh;padding:3.4vh 2.2vw;
+  display:flex;flex-direction:column}
+.card.cr{border-top:.5vh solid var(--cr)}
+.card.nv{border-top:.5vh solid var(--nv)}
+.card h3{font-size:2.05vw;font-weight:700;letter-spacing:-.02em;margin-bottom:.6vh}
+.card .sub{font-size:1.05vw;color:var(--mute);margin-bottom:2.6vh}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:1.5vh 1.2vw;font-size:1.26vw}
+.card dt{color:var(--mute);font-size:1.06vw;padding-top:.25vh}
+.card dd{color:var(--ink2);line-height:1.5}
+.card .foot{margin-top:auto;padding-top:2.8vh;font-size:1.3vw;font-weight:700;
+  color:var(--ink);border-top:1px solid var(--line2)}
+
+.quote{font-size:1.46vw;line-height:2.2;color:var(--ink2);
+  border-left:.32vw solid var(--accent-soft);padding-left:2vw}
+.quote em{font-style:normal;color:var(--ink);font-weight:600}
+
+.big{font-size:1.9vw;line-height:1.8;color:var(--ink2)}
+.big b{color:var(--ink);font-weight:700}
+.stat{font-size:3.6vw;font-weight:700;letter-spacing:-.03em;color:var(--accent);
+  line-height:1.1;margin-bottom:1.2vh}
+
+.ftr{position:absolute;bottom:4.2vh;left:7vw;right:7vw;display:flex;
+  justify-content:space-between;align-items:center;
+  font-size:1vw;color:#a6aebb;letter-spacing:.02em}
+.bar{position:absolute;left:0;bottom:0;height:.42vh;background:var(--accent);
+  transition:width .32s cubic-bezier(.22,.61,.36,1)}
+
+/* cover */
+.cover{background:
+   radial-gradient(120% 90% at 85% 10%, #2a63c4 0%, transparent 55%),
+   linear-gradient(145deg,#12294f 0%,#16366b 55%,#1b4ea8 100%);
+  color:#fff;justify-content:center;padding-left:9vw}
+.cover .eyebrow{color:#8fb4ec}
+.cover h1{font-size:4.6vw;font-weight:700;letter-spacing:-.035em;line-height:1.18;color:#fff}
+.cover .rule{background:#6f9ae0;margin:3.2vh 0}
+.cover .meta{font-size:1.52vw;color:#bdd2f0;line-height:1.9}
+.cover .ftr{color:#7f9dcb}
+.cover .bar{display:none}
+
+@media print{
+  html,body{overflow:visible;height:auto;background:#fff}
+  .slide{display:flex!important;height:100vh;page-break-after:always;animation:none}
+}
+</style></head><body>
+
+<section class="slide on cover">
+  <div class="eyebrow">그룹웨어 내재화 구축</div>
+  <h1>메일 솔루션 비교</h1>
+  <div class="rule"></div>
+  <div class="meta">크리니티 · 나라비전<br>구축형 · 100명 기준</div>
+  <div class="ftr"><span>정보시스템팀</span><span>2026. 11. 27</span></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Overview</div>
+  <h2>두 업체 한눈에</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="two">
+      <div class="card cr">
+        <h3>크리니티</h3>
+        <div class="sub">크리니티메시징 v9</div>
+        <dl>
+          <dt>엔진</dt><dd>자체 개발</dd>
+          <dt>운용</dt><dd>드림위즈 포털, 공직자 통합메일</dd>
+          <dt>고객</dt><dd>중앙부처 포함 공공기관 다수</dd>
+          <dt>구성</dt><dd>메일 · 스팸 · 아카이빙 · 유출차단</dd>
+        </dl>
+        <div class="foot">4종 모두 자사 제품</div>
+      </div>
+      <div class="card nv">
+        <h3>나라비전</h3>
+        <div class="sub">에어즈락 메일 v7</div>
+        <dl>
+          <dt>엔진</dt><dd>자체 개발</dd>
+          <dt>계보</dt><dd>구 깨비메일</dd>
+          <dt>고객</dt><dd>국회사무처, 경찰청, 농협중앙회</dd>
+          <dt>구성</dt><dd>메일 · 스팸 · 아카이빙</dd>
+        </dl>
+        <div class="foot">스팸은 타사 제품</div>
+      </div>
+    </div>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>01</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Lineup</div>
+  <h2>제품 구성</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>영역</th><th class="cr">크리니티</th><th class="nv">나라비전</th></tr></thead>
+      <tbody>
+        <tr><td class="l">웹메일</td>
+            <td class="v">크리니티메시징 v9<span class="tag own">자사</span></td>
+            <td class="v">에어즈락 메일 v7<span class="tag own">자사</span></td></tr>
+        <tr><td class="l">스팸 차단</td>
+            <td class="v">스팸브레이커 · CC 인증<span class="tag own">자사</span></td>
+            <td class="v">스팸아웃<span class="tag ext">넷엔씨큐</span></td></tr>
+        <tr><td class="l">아카이빙</td>
+            <td class="v">크리니티 아카이빙<span class="tag own">자사</span></td>
+            <td class="v">에어즈락 아카이브 · GS 1등급<span class="tag own">자사</span></td></tr>
+        <tr><td class="l">정보유출 차단</td>
+            <td class="v">메일브레이커 · GS 1등급<span class="tag own">별도 제품</span></td>
+            <td class="v">메일 내 기능으로 제공<span class="tag none">별도 제품 없음</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">장애가 나면 크리니티는 창구가 하나, <b>나라비전은 메일과 스팸이 다른 회사다.</b> 책임 소재를 계약에 정해야 한다.</p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>02</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Security</div>
+  <h2>보안 · 인증</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>항목</th><th class="cr">크리니티</th><th class="nv">나라비전</th></tr></thead>
+      <tbody>
+        <tr><td class="l">사칭 방지</td><td class="v">SPF / DKIM / DMARC 검증결과 표시 · 발신 국가 표시 · 사칭 의심 경고</td><td class="v">SPF / DKIM / DMARC · 검역 관리 · DNS 캐시 관리</td></tr>
+        <tr><td class="l">악성메일</td><td class="v">해킹메일 신고 · 악성메일 열람 제한 · 듀얼 백신</td><td class="v">콘텐츠 무해화 · 안전메일 · 외부링크 숨김</td></tr>
+        <tr><td class="l">보안메일</td><td class="v">2-Way 보안메일 · ARIA-256 · 비밀번호 · 유효기간 · 열람 전 회수</td><td class="v">보안메일 (비밀번호 · 열람기간) · 승인메일</td></tr>
+        <tr><td class="l">접속 통제</td><td class="v">2단계 인증(OTP) · TLS 1.3 · 국가별 차단 · 로그인 실패 잠금</td><td class="v">2단계 인증(OTP) · 해외 접속 차단</td></tr>
+        <tr><td class="l">유출 방지</td><td class="v"><span class="hl">메일브레이커</span> — 발송 본문·첨부 검사 후 승인·위임 워크플로우</td><td class="v">내부정보 유출방지 · 발송 승인 정책</td></tr>
+        <tr><td class="l">인증 · 준수</td><td class="v">GS 1등급 · CC 인증 · <span class="hl">국정원 검증필 암호모듈</span></td><td class="v">GS 1등급(아카이브) · 국정원 메일 보안지침 준수</td></tr>
+      </tbody>
+    </table>
+    <div class="terms">
+      <div><b>SPF</b>메일을 보낼 수 있는 서버 IP 를 DNS 에 등록. 등록 안 된 서버가 우리 이름으로 보내면 걸러진다</div>
+      <div><b>DKIM</b>메일에 전자서명을 붙여, 받는 쪽이 중간에 내용이 바뀌었는지 확인한다</div>
+      <div><b>DMARC</b>위 두 검사에 걸린 메일을 거부할지 격리할지 정하는 규칙. 사칭 시도를 보고서로 받는다</div>
+      <div><b>GS 인증</b>국가 소프트웨어 품질 인증. 1등급이 상위이고 공공 납품 시 요구되는 경우가 많다</div>
+      <div><b>CC 인증</b>국제공통평가기준. 보안 제품 전용 평가라 GS 보다 보안에 특화되어 있다</div>
+    </div>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>03</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Features</div>
+  <h2>메일 기능 — 사용자</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>항목</th><th class="cr">크리니티</th><th class="nv">나라비전</th></tr></thead>
+      <tbody>
+        <tr><td class="l">작성 · 발송</td><td class="v">예약 발송 · 템플릿 · 첨부 누락 알림 · 발송 전 미리보기 · 드래그 앤 드롭 첨부</td><td class="v">발송 취소 · 대기발송 · 예약메일함 별도 관리 · 빠른 답장 · 개별발송 권장</td></tr>
+        <tr><td class="l">메일함 · 분류</td><td class="v">기본 메일함 12종 · 사용자 폴더 · 규칙 기반 자동분류 · 라벨</td><td class="v">멀티 라벨 · 자동분류 · 대화형 보기 · 프로필 뷰 · 상태별 필터</td></tr>
+        <tr><td class="l">검색</td><td class="v"><span class="hl">Lucene 기반 고속 검색</span> · 발신 · 제목 · 본문 · 첨부 · 기간</td><td class="v">간편 검색 · 상세 검색</td></tr>
+        <tr><td class="l">공유 · 협업</td><td class="v">웹폴더(대용량 파일·일정 공유) · 캘린더 · 부서 메일 계정</td><td class="v">드라이브 기본 제공 · 캘린더 · 게시판 · 조직도 기반 정보공유</td></tr>
+        <tr><td class="l">AI</td><td class="v">제목 생성 · 맞춤법 · 요약 · 번역 · 템플릿<br><span class="hl">기관 보유 LLM 연동</span></td><td class="v">스마트 작성 · 요약 · 다국어 작성 · 대화형 AI · 맞춤법</td></tr>
+        <tr><td class="l">모바일</td><td class="v">iOS · Android 네이티브 앱 (잠금 · 푸시)</td><td class="v">전용 앱</td></tr>
+      </tbody>
+    </table>
+    <p class="note">양사 공식 제품 페이지 기준. 한쪽에만 적힌 기능이 다른 쪽에 없다는 뜻은 아니며, 미팅에서 확인한다.</p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>04</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Features</div>
+  <h2>관리 · 연동</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>항목</th><th class="cr">크리니티</th><th class="nv">나라비전</th></tr></thead>
+      <tbody>
+        <tr><td class="l">관리자</td><td class="v">사용자 · 정책 · 보안설정 · 로그 · 통계 · 메일 추이 대시보드 · 자원 현황</td><td class="v">시스템 모니터링 · 사용자 설정 · 메일엔진 관리 · 로그 · 통계</td></tr>
+        <tr><td class="l">용량 할당</td><td class="v">조직도별 용량 할당</td><td class="v dim">공개 자료에 언급 없음</td></tr>
+        <tr><td class="l">이중화</td><td class="v">Active-Active · Active-Standby</td><td class="v">구축 사례에 이중화 언급 <span class="dim">(방식은 미공개)</span></td></tr>
+        <tr><td class="l">SSO</td><td class="v">SDK 방식 SSO 제공</td><td class="v dim">공개 자료에 언급 없음</td></tr>
+        <tr><td class="l">API</td><td class="v">표준 API 로 인사 조직도 · 포털 · 그룹웨어 연동<br><span class="dim">연동 범위는 기관 환경에 따라 협의</span></td><td class="v">RESTful API · 위젯용 인터페이스 제공<br><span class="warnx">연동개발 1 M/M 1,500만원</span></td></tr>
+        <tr><td class="l">화면 변경</td><td class="v dim">공개 자료에 언급 없음</td><td class="v"><span class="warnx">화면구성 변경 미지원</span> (로고 등 간단 수정만)</td></tr>
+      </tbody>
+    </table>
+    <p class="note">크리니티는 제품 페이지, 나라비전은 홈페이지와 회신 기준. <b>공개 자료에 언급 없음은 기능이 없다는 뜻이 아니라 공개되지 않았다는 뜻이며, 미팅에서 확인한다.</b> 연동 비용은 나라비전만 금액을 제시했고 크리니티는 협의 사항으로 남겨, 같은 기준으로 다시 받아야 비교된다.</p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>05</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Reply</div>
+  <h2>나라비전 회신</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>문의 항목</th><th>회신 내용</th></tr></thead>
+      <tbody>
+        <tr><td class="l">구축 · 설치</td><td class="v">자사 엔지니어가 원격으로 수행</td></tr>
+        <tr><td class="l">데이터 이관</td><td class="v">기존 메일 제조사에 따라 조건이 달라진다</td></tr>
+        <tr><td class="l">소스 제공</td><td class="v"><span class="warnx">제공하지 않음</span></td></tr>
+        <tr><td class="l">화면 디자인</td><td class="v">로고 등 간단한 수정만 지원. <span class="warnx">화면구성 변경은 지원하지 않음</span></td></tr>
+        <tr><td class="l">포털 연동</td><td class="v"><span class="hl">신규 메일 개수 · 최근 메일 리스트 등 REST 인터페이스 제공</span></td></tr>
+        <tr><td class="l">연동개발</td><td class="v">1 M/M 기준 <span class="warnx">15,000,000원</span></td></tr>
+        <tr><td class="l">견적 기준</td><td class="v">100유저. <span class="dim">500명은 확정 전이라 단가를 제시하지 않음</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">회신 메일을 항목별로 정리한 것이다. <b>화면구성 변경 미지원과 REST 제공, 두 가지가 우리 설계를 정한다.</b> 메일 화면은 벤더 UI 를 그대로 쓰고, 그룹웨어 포털에는 위젯만 붙인다.</p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>06</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Quotation</div>
+  <h2>견적 — 나라비전 100명</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <table>
+      <thead><tr><th>항목</th><th class="num">도입가</th><th class="num">연 유지보수</th></tr></thead>
+      <tbody>
+        <tr><td class="l">에어즈락 메일 v7</td><td class="v num">16,000,000</td><td class="v num">2,400,000</td></tr>
+        <tr><td class="l">스팸아웃 <span class="dim">(장비 포함)</span></td><td class="v num">6,000,000</td><td class="v num">2,000,000</td></tr>
+        <tr><td class="l">에어즈락 아카이브</td><td class="v num">10,000,000</td><td class="v num">1,500,000</td></tr>
+        <tr class="sum"><td>소프트웨어 합계</td><td class="num">32,000,000</td><td class="num">5,900,000</td></tr>
+        <tr class="sum lead"><td>5년 합계</td><td class="num" colspan="2">61,500,000</td></tr>
+      </tbody>
+    </table>
+    <div class="sep">견적에 포함되지 않은 비용</div>
+    <table class="mini">
+      <tbody>
+        <tr><td class="l">하드웨어</td><td class="v">직접 조달. 금액 미정</td></tr>
+        <tr><td class="l">구축 · 설치</td><td class="v">원격 수행. 비용 포함 여부 미확인</td></tr>
+        <tr><td class="l">데이터 이관</td><td class="v">기존 제조사에 따라 조건 상이. 금액 미정</td></tr>
+        <tr><td class="l">연동개발</td><td class="v">1 M/M 15,000,000원 <span class="dim">— 위젯을 직접 만들면 발생하지 않음</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">단위 원, 100유저 기준. 유지보수는 견적서의 <b>도입가 15%</b> 조건으로 계산한 값이며 스팸아웃만 연 200만원으로 명시되어 있다. 적용 범위와 시작 연차는 확인 중이고, <b>2년차부터라면 5년 합계는 55,600,000원</b>이 된다.</p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>07</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Quotation</div>
+  <h2>크리니티 견적</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <div class="stat">미수령</div>
+    <p class="big">크리니티는 구축형 가격을 공개하지 않는다.<br>
+    일시불 라이선스 또는 기간 약정형으로 공급하며 금액은 견적 요청 방식이다.<br><br>
+    <b>견적을 받는 대로 앞장과 같은 형식으로 채운다.</b></p>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>08</span></div>
+  <div class="bar"></div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Assessment</div>
+  <h2>검토 의견</h2>
+  <div class="rule"></div>
+  <div class="body">
+    <ul>
+      <li><b>제품 일원화는 크리니티.</b> 메일 · 스팸 · 아카이빙 · 유출차단이 모두 자사 제품이다. 나라비전은 스팸이 타사 제품이라 장애 시 창구가 둘이다</li>
+      <li><b>정보유출 차단은 크리니티만 별도 제품이 있다.</b> 나라비전은 메일 안의 기능으로 제공한다. 고객사가 감사·승인 절차를 요구하면 차이가 난다</li>
+      <li><b>기본 메일 기능은 양사 모두 충분하다.</b> 작성 · 분류 · 검색 · 공유 · AI · 모바일 앱까지 둘 다 갖추고 있어 기능만으로는 우열을 가리기 어렵다</li>
+      <li><b>연동은 양사 다 되지만 비용이 불명확하다.</b> 나라비전만 1,500만원을 제시했고 크리니티는 협의 사항으로 남겼다. 같은 기준으로 다시 받아야 한다. 포털 위젯을 직접 만들면 이 비용은 들지 않는다</li>
+      <li><b>하드웨어는 양사 모두 직접 조달.</b> 서버 · 백업 장비가 없어 별도 예산이 필요하다</li>
+    </ul>
+  </div>
+  <div class="ftr"><span>메일 솔루션 비교</span><span>09</span></div>
+  <div class="bar"></div>
+</section>
+
+<script>
+var s=document.querySelectorAll('.slide'),i=0;
+function bar(){var b=s[i].querySelector('.bar');if(b)b.style.width=(i/(s.length-1)*100)+'%';}
+function go(n){if(n<0||n>=s.length)return;s[i].classList.remove('on');i=n;s[i].classList.add('on');bar();}
+bar();
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')go(i+1);
+  else if(e.key==='ArrowLeft'||e.key==='PageUp')go(i-1);
+  else if(e.key==='Home')go(0);
+  else if(e.key==='End')go(s.length-1);
+  else if(e.key==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+});
+document.addEventListener('click',function(e){go(e.clientX<innerWidth*0.25?i-1:i+1);});
+</script>
+</body></html>

@@ -1,0 +1,20 @@
+server:
+  port: 8910
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:gw;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: true
+
+flowable:
+  database-schema-update: true
+  # 예제라 히스토리를 전부 남긴다. 운영은 audit 이면 충분하다
+  history-level: full

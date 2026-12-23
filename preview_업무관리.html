@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>업무관리 화면 구성</title>
+<style>
+  :root{
+    --bg:#eef1f6; --panel:#fff; --line:#dde2ea; --line2:#eef1f5;
+    --ink:#1f2430; --mute:#6d7682; --accent:#1b4ea8; --accent2:#163d82;
+    --ok:#12663a; --warn:#8a6212; --no:#b1342c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕",system-ui,sans-serif;font-size:14px;line-height:1.55;
+    padding:26px 3vw 70px}
+  h1{font-size:20px;margin:0 0 4px}
+  .lead{color:var(--mute);font-size:13px;margin:0 0 8px}
+  h2{font-size:15px;margin:34px 0 12px;padding-left:9px;border-left:3px solid var(--accent)}
+  h2 small{font-weight:400;color:var(--mute);font-size:12.5px;margin-left:8px}
+
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;
+    border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px}
+  .flow .step{background:#eef4fa;border-radius:8px;padding:9px 13px}
+  .flow .step b{display:block;font-size:13.5px}
+  .flow .step small{color:var(--mute);font-size:11.5px}
+  .flow .arrow{color:var(--accent);font-weight:700}
+
+  .win{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+    box-shadow:0 8px 24px #10192a14}
+  .win-top{background:var(--accent);color:#fff;padding:9px 14px;font-size:12.5px;font-weight:700;
+    display:flex;justify-content:space-between;align-items:center}
+  .win-top span{font-weight:400;opacity:.8;font-size:11.5px}
+  .win-body{padding:16px}
+
+  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:20px;align-items:start}
+
+  .ttl{font-size:16px;font-weight:700;margin:0 0 10px;display:flex;flex-wrap:wrap;
+    align-items:center;gap:10px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;
+    font-size:12.5px;margin-left:auto}
+  .seg b{padding:5px 14px;background:var(--accent);color:#fff}
+  .seg i{padding:5px 14px;font-style:normal;color:var(--mute);cursor:pointer}
+
+  .daybox{border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+  .dayhead{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f6f8fc;
+    font-size:12.5px;font-weight:700;border-bottom:1px solid var(--line2)}
+  .dayhead small{font-weight:400;color:var(--mute);margin-left:auto}
+  .task{display:flex;align-items:flex-start;gap:9px;padding:8px 12px;border-bottom:1px solid var(--line2);font-size:13px}
+  .task:last-child{border-bottom:0}
+  .task input[type=checkbox]{margin-top:4px}
+  .task .who{margin-left:auto;font-size:11.5px;color:var(--mute);white-space:nowrap}
+  .tag{display:inline-block;font-size:11px;border-radius:9px;padding:1px 8px;font-weight:700}
+  .tag.todo{background:#eef1f5;color:#59616c}
+  .tag.doing{background:#e7eefc;color:var(--accent)}
+  .tag.done{background:#e3f2e9;color:var(--ok)}
+  .add{padding:8px 12px;color:var(--mute);font-size:12.5px;border-top:1px dashed var(--line)}
+
+  .auto{background:#fffbe9;border:1px solid #efdfae;border-radius:8px;padding:10px 12px;
+    font-size:12.5px;color:#6b5516;margin-bottom:12px}
+  .auto b{color:#4e3d0c}
+
+  label{display:block;font-size:12px;color:var(--mute);margin:12px 0 4px}
+  .area{border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:13px;
+    background:#fff;min-height:58px}
+  .area p{margin:0 0 4px}
+  .btns{display:flex;align-items:center;gap:9px;margin-top:14px}
+  .btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:5px;border:1px solid var(--line);
+    background:#fff;cursor:pointer;color:var(--ink)}
+  .btn.p{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .btn.sm{font-size:12px;padding:4px 10px}
+  .msg{font-size:12.5px;color:var(--mute)}
+
+  /* 보드 */
+  .board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .col{background:#f5f7fb;border-radius:8px;padding:10px;min-height:190px}
+  .col h4{margin:0 0 9px;font-size:12.5px;display:flex;justify-content:space-between;color:#4a5461}
+  .cardlet{background:#fff;border:1px solid var(--line);border-radius:7px;padding:9px 10px;
+    margin-bottom:8px;font-size:12.5px;cursor:grab;box-shadow:0 1px 2px #10192a0d}
+  .cardlet small{display:block;color:var(--mute);font-size:11px;margin-top:4px}
+  .bar{height:5px;border-radius:3px;background:#e7eefc;margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+
+  /* 간트 */
+  .gantt{font-size:12px}
+  .grow{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:8px;align-items:center;
+    margin-bottom:7px}
+  .track{position:relative;height:20px;background:#f2f5fa;border-radius:4px}
+  .seg2{position:absolute;top:2px;height:16px;border-radius:4px;background:var(--accent);
+    color:#fff;font-size:10.5px;display:grid;place-items:center;white-space:nowrap;overflow:hidden}
+  .seg2.b{background:#4d7fd1}.seg2.c{background:#7aa0dc}
+  .gscale{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:8px;
+    color:var(--mute);margin-bottom:6px}
+  .gscale div:last-child{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
+
+  table.t{border-collapse:collapse;width:100%;font-size:12.5px}
+  table.t th,table.t td{border-bottom:1px solid var(--line2);padding:8px 10px;text-align:center}
+  table.t th{background:#f6f8fc;font-weight:700;color:#4a5461}
+  table.t td.l,table.t th.l{text-align:left}
+
+  table.rule{border-collapse:collapse;width:100%;font-size:13px;background:#fff;
+    border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  table.rule th,table.rule td{border-bottom:1px solid var(--line2);padding:9px 12px;text-align:left;
+    vertical-align:top}
+  table.rule th{background:#f6f8fc;font-weight:700;white-space:nowrap}
+  table.rule tr:last-child th,table.rule tr:last-child td{border-bottom:0}
+  .why{color:var(--mute);font-size:12.5px;margin:10px 0 0}
+  .menu{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+    font-size:13px;line-height:2;max-width:320px}
+  .menu .on{background:#eaf1fb;color:var(--accent);font-weight:700;border-radius:5px;
+    padding:2px 8px;display:inline-block}
+  @media(max-width:620px){.board{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<h1>업무관리 — 화면 구성</h1>
+<p class="lead">조사해 보니 업무일지는 보통 석 달 안에 흐지부지됩니다. 쓴 것이 어디에도 안 쓰이기 때문입니다.
+그래서 <b>일지가 주간보고를 대신 써 주는 것</b>을 이 모듈의 중심에 뒀습니다.</p>
+
+<div class="flow">
+  <div class="step"><b>평일</b><small>일지에 한 줄씩</small></div>
+  <span class="arrow">▶</span>
+  <div class="step"><b>금요일</b><small>주간보고가 이미 채워져 있음</small></div>
+  <span class="arrow">▶</span>
+  <div class="step"><b>제출</b><small>고칠 데만 고치고 누름</small></div>
+  <span class="arrow">▶</span>
+  <div class="step"><b>팀장</b><small>팀 것을 한 장으로 취합</small></div>
+</div>
+
+<h2>0. 메뉴에서 어디에 <small>왼쪽 메뉴에 「업무관리」 하나만 늘어납니다</small></h2>
+<div class="menu">
+  ⌂ 메인<br>⚭ 조직도<br>▦ 일정<br>✉ 쪽지<br>💬 대화<br>✎ 기안 작성<br>✓ 결재함<br>▤ 문서함<br>▦ 게시판<br>▭ 예약<br>
+  <span class="on">☑ 업무관리</span><br>⌕ 통합 검색<br>▣ 통계
+</div>
+
+<h2>1. 업무일지 · 주간보고 <small>화면 하나. 오른쪽 위 「일 / 주」만 바꿉니다</small></h2>
+<div class="two">
+
+  <div class="win">
+    <div class="win-top">일 보기 <span>평일에 쓰는 모습</span></div>
+    <div class="win-body">
+      <div class="ttl">업무일지
+        <span class="seg"><b>일</b><i>주</i></span>
+      </div>
+
+      <div class="daybox">
+        <div class="dayhead">12/01 (월) <small>3건 · 2건 끝남</small></div>
+        <div class="task"><input type="checkbox" checked>
+          <div>ERP 전표 오류 수정 <span class="tag done">끝남</span></div></div>
+        <div class="task"><input type="checkbox" checked>
+          <div>조직도 화면 정리 <span class="tag done">끝남</span></div></div>
+        <div class="task"><input type="checkbox">
+          <div>내 정보 팝업 개발 <span class="tag doing">하는 중</span></div>
+          <span class="who">~12/03</span></div>
+        <div class="add">＋ 한 줄 적기 — 사람을 걸면 그 사람 일지에도 뜹니다</div>
+      </div>
+
+      <div class="daybox">
+        <div class="dayhead">12/02 (화) <small>2건</small></div>
+        <div class="task"><input type="checkbox">
+          <div>주소 찾기 붙이기 <span class="tag doing">하는 중</span></div></div>
+        <div class="task"><input type="checkbox">
+          <div>메일 솔루션 견적 정리 <span class="tag todo">할 일</span></div>
+          <span class="who">서대리</span></div>
+        <div class="add">＋ 한 줄 적기</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="win">
+    <div class="win-top">주 보기 <span>금요일에 제출하는 모습</span></div>
+    <div class="win-body">
+      <div class="ttl">주간보고
+        <span class="seg"><i>일</i><b>주</b></span>
+      </div>
+
+      <div class="auto">
+        <b>이번 주 일지 9건으로 아래를 채워 뒀습니다.</b> 고칠 데만 고치세요.
+      </div>
+
+      <label>금주 한 일</label>
+      <div class="area">
+        <p>· ERP 전표 오류 수정 — 완료</p>
+        <p>· 조직도 화면 정리 — 완료</p>
+        <p>· 내 정보 팝업 개발 — 진행 70%</p>
+      </div>
+
+      <label>차주 계획 <span style="color:#8a6212">※ 안 끝난 일이 자동으로 넘어옵니다</span></label>
+      <div class="area">
+        <p>· 내 정보 팝업 마무리</p>
+        <p>· 메일 솔루션 견적 정리</p>
+      </div>
+
+      <label>특이사항 · 도움이 필요한 것</label>
+      <div class="area"></div>
+
+      <div class="btns">
+        <button class="btn p">제출</button>
+        <button class="btn">임시저장</button>
+        <span class="msg">11/24 주 제출함</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<h2>2. 업무 현황판 <small>팀장이 보는 화면. 같은 자료를 세 모습으로</small></h2>
+<div class="win">
+  <div class="win-top">업무 현황판 <span>보드 · 일정표 · 목록 탭</span></div>
+  <div class="win-body">
+    <div class="ttl">전산팀 업무
+      <span class="seg"><b>보드</b><i>일정표</i><i>목록</i></span>
+    </div>
+
+    <div class="board">
+      <div class="col">
+        <h4>할 일 <span>3</span></h4>
+        <div class="cardlet">메일 솔루션 견적 정리<small>서대리 · ~12/05</small></div>
+        <div class="cardlet">주소록 화면 설계<small>정사원 · ~12/08</small></div>
+        <div class="cardlet">백업 점검<small>담당 없음</small></div>
+      </div>
+      <div class="col">
+        <h4>하는 중 <span>2</span></h4>
+        <div class="cardlet">내 정보 팝업 개발<small>홍길동 · ~12/03</small>
+          <div class="bar"><i style="width:70%"></i></div></div>
+        <div class="cardlet">주소 찾기 붙이기<small>홍길동 · ~12/02</small>
+          <div class="bar"><i style="width:40%"></i></div></div>
+      </div>
+      <div class="col">
+        <h4>끝남 <span>2</span></h4>
+        <div class="cardlet">ERP 전표 오류 수정<small>홍길동 · 12/01</small></div>
+        <div class="cardlet">조직도 화면 정리<small>홍길동 · 12/01</small></div>
+      </div>
+    </div>
+
+    <p class="why">카드를 끌어다 칸을 옮기면 담당자 일지의 상태도 같이 바뀝니다. 두 번 적지 않습니다.</p>
+
+    <div style="margin-top:22px">
+      <div class="ttl" style="font-size:14px">일정표 탭에서는</div>
+      <div class="gantt">
+        <div class="gscale"><div></div><div><span>12/01</span><span>12/02</span><span>12/03</span><span>12/04</span><span>12/05</span></div></div>
+        <div class="grow"><span>내 정보 팝업</span><div class="track"><div class="seg2" style="left:0%;width:60%">홍길동</div></div></div>
+        <div class="grow"><span>주소 찾기</span><div class="track"><div class="seg2 b" style="left:20%;width:25%">홍길동</div></div></div>
+        <div class="grow"><span>메일 견적</span><div class="track"><div class="seg2 c" style="left:40%;width:60%">서대리</div></div></div>
+        <div class="grow"><span>주소록 설계</span><div class="track"><div class="seg2 c" style="left:60%;width:40%">정사원</div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>3. 부서 주간보고 취합 <small>팀장이 금요일에 한 번 누르는 화면</small></h2>
+<div class="win">
+  <div class="win-top">부서 주간보고 취합 <span>전산팀 · 2026-12-01 ~ 12-05</span></div>
+  <div class="win-body">
+    <table class="t">
+      <thead><tr><th class="l">사람</th><th>제출</th><th class="l">금주 한 일</th><th class="l">차주 계획</th></tr></thead>
+      <tbody>
+        <tr><td class="l">김부장 부장</td><td><span class="tag done">제출</span></td>
+            <td class="l">업무관리 설계 · 견적 검토</td><td class="l">설문 화면 설계</td></tr>
+        <tr><td class="l">홍길동 사원</td><td><span class="tag done">제출</span></td>
+            <td class="l">내 정보 팝업 · 주소 찾기</td><td class="l">프로필 사진</td></tr>
+        <tr><td class="l">정사원 사원</td><td><span class="tag doing">작성 중</span></td>
+            <td class="l">주소록 조사</td><td class="l">—</td></tr>
+        <tr><td class="l">관리자</td><td><span class="tag todo">미작성</span></td>
+            <td class="l">—</td><td class="l">—</td></tr>
+      </tbody>
+    </table>
+    <div class="btns">
+      <button class="btn p">한 장으로 모으기</button>
+      <button class="btn">안 낸 사람에게 알림</button>
+      <button class="btn">엑셀</button>
+    </div>
+  </div>
+</div>
+
+<h2>4. 화면 네 본 <small>명세의 9본을 합쳐 4본으로 줄였습니다</small></h2>
+<table class="rule">
+  <tr><th>업무일지 · 주간보고</th>
+      <td>일/주 토글 한 화면. <b>주 보기는 일지에서 자동으로 채워집니다.</b><br>
+          명세 GW-350 · 352 · 355 · 357 · 358 을 합침</td></tr>
+  <tr><th>부서 주간보고 취합</th><td>팀장이 팀 것을 한 장으로. 안 낸 사람에게 알림 · 엑셀 — GW-354</td></tr>
+  <tr><th>주간보고 템플릿 관리</th><td>부서마다 양식이 다름 — GW-356</td></tr>
+  <tr><th>업무 현황판</th><td>보드 · 일정표 · 목록 탭 — <b>명세에 없던 것. 새로 넣습니다</b></td></tr>
+</table>
+
+<p class="why">
+  <b>업무 요청 등록 · 현황(GW-359 · 360)은 따로 만들지 않습니다.</b>
+  하이웍스 · 네이버웍스도 이 기능을 안 넣습니다 — 일을 시킬 땐 쪽지 · 대화로 말하지 화면에 들어가 등록하지 않습니다.
+  대신 일지의 한 줄에 사람을 걸면 그 사람 일지에 뜨게 해서 같은 일을 합니다.
+</p>
+<p class="why">
+  쓸 오픈소스 — 간트는 <b>frappe-gantt</b>(MIT 확인 후), 나머지는 이미 쓰는 것(AG Grid · TipTap · ECharts · POI).
+  보드 끌어 옮기기는 홈 위젯에 만든 코드를 그대로 씁니다.
+</p>
+
+</body>
+</html>

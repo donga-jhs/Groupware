@@ -1,0 +1,22 @@
+{
+  "name": "그룹웨어",
+  "short_name": "그룹웨어",
+  "description": "동아닷컴 자체 개발 그룹웨어",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#1b4ea8",
+  "background_color": "#1b4ea8",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "대화", "url": "/chat" },
+    { "name": "결재함", "url": "/inbox" },
+    { "name": "쪽지", "url": "/msg" }
+  ]
+}

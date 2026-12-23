@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>그룹웨어 오픈소스 선정</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:"맑은 고딕",sans-serif;margin:0;padding:40px;background:#fff;color:#1d2430;line-height:1.65}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}
+.sub{color:#6b7280;font-size:14px;margin-bottom:30px}
+h2{font-size:19px;margin:38px 0 12px;padding-left:10px;border-left:4px solid #1b4ea8}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:8px}
+th,td{border:1px solid #dfe3ea;padding:9px 11px;text-align:left;vertical-align:top}
+th{background:#eef2f8;font-weight:600}
+td.l{background:#fafbfc;font-weight:600;width:13%}
+.lic{color:#12663a;font-weight:600;white-space:nowrap}
+.pick{background:#1b4ea8;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:9px;vertical-align:1px}
+.alt{margin-top:7px;padding-top:7px;border-top:1px dashed #d8dde5;font-size:12px;color:#6d7682;line-height:1.7}
+.lic.warn{color:#b1342c}
+.lic.cond{color:#8a6212}
+.no{color:#b1342c;font-weight:700}
+.note{font-size:13px;color:#78818f;line-height:1.65;margin:6px 0 0}
+.box{background:#f7f9fc;border:1px solid #dde4ee;padding:15px 20px;margin-top:10px;font-size:14px}
+.box.warn{background:#fdf6f5;border-color:#f0d9d6}
+.box ul{margin:6px 0 0;padding-left:20px}
+.box li{margin-bottom:6px}
+.pz{display:flex;gap:9px;align-items:flex-start}
+.pz>img{width:22px;height:22px;flex:0 0 22px;margin-top:3px}
+.pz .mk{width:22px;height:22px;border-radius:4px;background:#1b4ea8;color:#fff;
+  font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;
+  flex:0 0 22px;margin-top:3px;letter-spacing:.02em}
+@media print{body{padding:12mm}h2{page-break-after:avoid}table{page-break-inside:avoid}}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:6px}
+.shot{border:1px solid #dfe3ea;border-radius:6px;overflow:hidden;background:#fff}
+.shot .cap{padding:9px 12px;border-top:1px solid #eef1f5;background:#fafbfc}
+.shot .cap b{font-size:13.5px;display:block}
+.shot .cap span{font-size:12px;color:#78818f}
+.ui{height:150px;background:#fff;font-size:8px;color:#444;overflow:hidden;position:relative}
+.ui .bar{display:flex;align-items:center;gap:4px;padding:4px 6px;background:#1b4ea8;color:#fff;font-size:8px}
+.ui .tb{display:flex;gap:3px;padding:4px 6px;border-bottom:1px solid #e6e9ef;background:#f6f8fb}
+.ui .tb i{display:block;width:13px;height:13px;border-radius:2px;background:#dde3ec}
+.ui .tb i.w{width:26px}
+.ui .page{margin:6px auto;width:72%;height:92px;background:#fff;border:1px solid #e6e9ef;box-shadow:0 1px 3px rgba(0,0,0,.06);padding:7px}
+.ui .ln{height:3px;background:#e4e8ef;border-radius:2px;margin-bottom:4px}
+.ui .ln.s{width:55%}.ui .ln.m{width:80%}.ui .ln.t{width:35%;background:#c3ccda;height:4px;margin-bottom:6px}
+.ui table.g{width:100%;border-collapse:collapse;font-size:7.5px}
+.ui table.g th{background:#f2f5fa;color:#5a6472;text-align:left;padding:3px 5px;border-bottom:1px solid #d9dee6;font-weight:600}
+.ui table.g td{padding:3px 5px;border-bottom:1px solid #eef1f5;color:#49525f}
+.ui table.g td.n{text-align:right}
+.ui .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:6px}
+.ui .cal div{height:16px;background:#f3f5f9;border-radius:2px}
+.ui .cal div.on{background:#cfe0f7}
+.ui .cal div.hd{height:10px;background:transparent;color:#8a93a1;font-size:7px;text-align:center}
+.ui .flow{display:flex;align-items:center;gap:5px;padding:14px 8px;justify-content:center}
+.ui .flow b{display:block;padding:5px 7px;border:1px solid #c3ccda;border-radius:3px;font-size:7.5px;font-weight:600;background:#f7f9fc}
+.ui .flow s{text-decoration:none;color:#9aa3b0}
+.ui .pdf{margin:8px auto;width:60%;height:118px;background:#fff;border:1px solid #e6e9ef;padding:8px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.ui .pdfbar{display:flex;gap:4px;align-items:center;padding:3px 6px;background:#3b4350;color:#fff;font-size:7px}
+.ui .mon{padding:8px}
+.ui .mon .row{display:flex;align-items:center;gap:5px;margin-bottom:6px;font-size:8px}
+.ui .mon .dot{width:7px;height:7px;border-radius:50%;background:#19a463}
+.ui .mon .dot.r{background:#d2554c}
+.ui .mon .trk{flex:1;height:5px;background:#eef1f5;border-radius:3px;overflow:hidden}
+.ui .mon .trk em{display:block;height:100%;background:#19a463}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:8px}
+.shot{border:1px solid #dfe3ea;border-radius:6px;overflow:hidden;background:#fff}
+.shot .cap{padding:10px 12px;border-top:1px solid #eef1f5;background:#fafbfc}
+.shot .cap b{font-size:13.5px;display:block;margin-bottom:2px}
+.shot .cap span{font-size:12px;color:#78818f}
+.ui{height:160px;background:#fff;overflow:hidden}
+.ui .bar{display:flex;align-items:center;padding:5px 7px;background:#1b4ea8;color:#fff;font-size:8.5px}
+.ui .tb{display:flex;gap:4px;padding:5px 7px;border-bottom:1px solid #e6e9ef;background:#f6f8fb}
+.ui .tb i{display:block;width:14px;height:14px;border-radius:2px;background:#dde3ec}
+.ui .tb i.w{width:28px}
+.ui .page{margin:7px auto;width:74%;height:96px;background:#fff;border:1px solid #e6e9ef;box-shadow:0 1px 3px rgba(0,0,0,.07);padding:8px}
+.ui .ln{height:3px;background:#e4e8ef;border-radius:2px;margin-bottom:5px}
+.ui .ln.s{width:55%}
+.ui .ln.m{width:80%}
+.ui .ln.t{width:35%;background:#bcc6d4;height:5px;margin-bottom:8px}
+.ui table.g{width:100%;border-collapse:collapse;font-size:7.5px}
+.ui table.g th{background:#f2f5fa;color:#5a6472;text-align:left;padding:4px 5px;border-bottom:1px solid #d9dee6;font-weight:600}
+.ui table.g td{padding:4px 5px;border-bottom:1px solid #eef1f5;color:#49525f}
+.ui table.g td.n,.ui table.g th.n{text-align:right}
+.ui .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;padding:8px}
+.ui .cal div{height:18px;background:#f3f5f9;border-radius:2px}
+.ui .cal div.on{background:#cfe0f7}
+.ui .cal div.hd{height:11px;background:transparent;color:#8a93a1;font-size:7.5px;text-align:center}
+.ui .flow{display:flex;align-items:center;gap:6px;padding:18px 8px 14px;justify-content:center}
+.ui .flow b{display:block;padding:5px 8px;border:1px solid #c3ccda;border-radius:3px;font-size:8px;font-weight:600;background:#f7f9fc;color:#2b3340}
+.ui .flow s{text-decoration:none;color:#aab2bf;font-size:9px}
+.ui .pdfbar{display:flex;align-items:center;padding:4px 7px;background:#3b4350;color:#fff;font-size:7.5px}
+.ui .pdf{margin:8px auto;width:62%;height:118px;background:#fff;border:1px solid #e6e9ef;padding:9px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+</style></head><body><div class="wrap">
+
+<h1>그룹웨어 오픈소스 선정</h1>
+<div class="sub">도급사 납품 전제 · 2026-11-27</div>
+
+<h2>1. 선정 기준</h2>
+<p>고객사에 넘기는 제품이므로 <b>소스 공개 의무가 없는 라이선스만</b> 쓴다. 기능보다 라이선스를 먼저 본다.</p>
+<table>
+<tr><th>라이선스</th><th>공개 의무</th><th>납품</th></tr>
+<tr><td class="l">MIT · Apache 2.0</td><td>없음. 고지만</td><td class="lic">가능</td></tr>
+<tr><td class="l">MPL 2.0</td><td>수정한 파일만</td><td class="lic cond">가능 — 고치지 않고 쓰면 공개할 것 없음</td></tr>
+<tr><td class="l">GPL · AGPL</td><td>그것을 쓴 시스템 전체</td><td class="no">불가</td></tr>
+</table>
+
+<p style="margin-top:18px">그 분야에서 제일 유명한 제품이 오히려 못 쓰는 경우가 있다. 모르고 깔았다가 납품 직전에 걸리는 자리다.</p>
+<table>
+<tr><th style="width:20%">분야</th><th style="width:24%">보통 먼저 떠올리는 것</th><th style="width:26%">왜 못 쓰나</th><th>대신 쓰는 것</th></tr>
+<tr><td class="l">검색</td><td>Elasticsearch</td><td class="no">2021년 라이선스 변경. 납품 불가</td><td>OpenSearch <span class="lic">Apache 2.0</span></td></tr>
+<tr><td class="l">파일 저장</td><td>MinIO</td><td class="no">AGPL. 붙이면 전체 공개 의무</td><td>파일시스템 · SeaweedFS <span class="lic">Apache 2.0</span></td></tr>
+<tr><td class="l">차트</td><td>Highcharts</td><td class="no">납품 제품에 넣으면 유료</td><td>Apache ECharts <span class="lic">Apache 2.0</span></td></tr>
+<tr><td class="l">결재 흐름 편집기</td><td>bpmn-js (bpmn.io)</td><td class="lic cond">제작사 로고를 화면에서 지우면 사용권이 끝난다</td><td>흐름 편집 화면을 직접 만들거나, 로고를 띄운 채로 관리자 전용으로만<br><a href="bpmn-modeler-demo.html"><small>실제 화면과 로고 위치 보기 ↗</small></a></td></tr>
+<tr><td class="l">문서 편집기</td><td>ONLYOFFICE</td><td class="no">무료판이 AGPL. 유료판은 별도 구매</td><td>Collabora Online <span class="lic cond">MPL 2.0</span></td></tr>
+</table>
+
+<h2>2. 영역별 선정</h2>
+<table>
+<tr><th style="width:11%">구분</th><th style="width:20%">제품 · 라이선스</th><th style="width:30%">그룹웨어에서 쓰는 곳</th><th>우리가 개발·결정할 부분</th></tr>
+
+<tr><td class="l">문서 편집기</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/collaboraonline" alt=""><div>Collabora Online (CODE)<br><span class="lic cond">MPL 2.0 중심</span></div></div></td>
+<td>문서함의 Word · Excel · PowerPoint 파일을 브라우저에서 열고 편집·공동 작성</td>
+<td>문서별 열람·편집 권한, 파일 열기·저장 연동(WOPI), 버전 보관. 소스는 고치지 않고 그대로 사용. 로고·색은 설정으로 변경</td></tr>
+
+<tr><td class="l">에디터</td>
+<td><div class="pz"><span class="mk">TT</span><div>TipTap 오픈소스 코어<br><span class="lic">MIT</span></div></div></td>
+<td>공지사항, 일반 게시글, 전자결재 기안의 서식 있는 본문 작성<br><a href="화면예시.html#TT"><small>TT · 기안 본문 작성 열기 ↗</small></a></td>
+<td>편집 도구 모음, 이미지·첨부 처리, 결재 양식의 고정 영역과 작성 가능 영역. 유료 확장은 쓰지 않는다</td></tr>
+
+<tr><td class="l">전자결재</td>
+<td><div class="pz"><span class="mk">FL</span><div>Flowable Open Source<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>여러 부서의 병렬 합의, 금액별 승인 경로, 조건부 결재 단계 추가</td>
+<td>기안함·결재함·문서대장·결재 양식·대결 규정은 직접 개발. 전결 금액 기준은 BPMN 모델에 넣지 말고 별도 판정 로직으로 분리해 규정이 바뀌어도 재배포가 없게 한다</td></tr>
+
+<tr><td class="l">캘린더</td>
+<td><div class="pz"><span class="mk">FC</span><div>FullCalendar Standard<br><span class="lic">MIT</span></div></div></td>
+<td>개인·부서 일정을 월·주·일 달력에 표시. 회의실 예약 현황<br><a href="화면예시.html#FC"><small>FC · 연간·월·주·일·목록 보기 ↗</small></a></td>
+<td>회의실·차량을 행으로 나열하는 가로 막대 보기는 Premium 기능이라 쓸 수 없다. 그 화면만 vis-timeline 으로 따로 만든다(아래 예약 현황표 줄). 예약 중복 방지, 반복 예약, 취소 권한은 직접</td></tr>
+
+<tr><td class="l">예약 현황표</td>
+<td><div class="pz"><span class="mk">VT</span><div>vis-timeline<br><span class="lic">Apache 2.0 또는 MIT</span></div></div></td>
+<td>왼쪽에 회의실·차량을 세로로 늘어놓고 가로축을 시간으로 둔 가로 막대 화면. 달력이 아니라 간트 차트에 가깝다. 명세의 일정·예약 34본 중 회의실 관련 9본</td>
+<td><b>FullCalendar 의 같은 기능이 유료라서 이 화면만 따로 쓴다.</b> 자원별 행, 막대 끌어 옮기기, 겹침 표시까지 라이브러리가 해준다. 예약 가능 시간, 중복 판정, 승인 규칙은 직접</td></tr>
+
+<tr><td class="l">그리드</td>
+<td><div class="pz"><span class="mk">AG</span><div><b>AG Grid Community</b> &nbsp;<span class="pick">선정</span><br><span class="lic">MIT</span></div></div>
+<div class="alt">함께 검토<br>TanStack Table <span class="lic">MIT</span> · Tabulator <span class="lic">MIT</span> · MUI DataGrid <span class="lic">MIT</span></div></td>
+<td>결재함, 문서대장, 직원·부서 목록, 관리자 조회 화면<br><a href="화면예시.html#TST"><small>네 제품을 같은 화면으로 비교 ↗</small></a></td>
+<td>네 제품 모두 MIT 라 라이선스로는 가리지 못한다. AG Grid 를 고른 이유는 헤더 고정·가로 스크롤·정렬·체크박스가 기본 제공이라 만들 것이 없고, Re:Born 이 같은 버전을 이미 쓰고 있어서다. Enterprise 전용 세 가지도 Re:Born 에서 무료로 우회해 둔 코드를 그대로 가져온다 — 엑셀 내려받기는 <code>getDataAsCsv</code>+ExcelJS, 목록 필터는 floating filter 행 토글 훅, 그룹핑은 그룹 머리글을 일반 행으로 끼우는 방식</td></tr>
+
+<tr><td class="l">차트</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/apacheecharts" alt=""><div>Apache ECharts<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>관리자 통계, 결재 처리 기간 분석, 지연 문서 현황, 근태·예산 집계 화면</td>
+<td>어떤 수치를 보여줄지와 집계 쿼리는 직접 만든다. 막대·선·원 그래프는 라이브러리가 그린다. 상용으로 유명한 Highcharts 는 <b>납품 제품에 넣으려면 유료</b>라 쓰지 않는다</td></tr>
+
+<tr><td class="l">PDF 뷰어</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/mozilla" alt=""><div>PDF.js<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>이미 PDF인 계약서·공문·첨부를 브라우저에서 열람</td>
+<td>첨부 접근 권한, 다운로드 정책. PDF 를 보려고 문서 편집 서버를 거칠 필요가 없어 Collabora 와 역할이 나뉜다</td></tr>
+
+<tr><td class="l">엑셀</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/apache" alt=""><div>Apache POI<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>주소록 일괄 등록, 직원 자료 업로드, 근태·문서대장 엑셀 다운로드</td>
+<td>업로드 양식, 필수값 검사, 오류 행 표시. 브라우저에서 직접 편집하는 것은 Collabora 담당</td></tr>
+
+<tr><td class="l">PDF 생성</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/apache" alt=""><div>Apache PDFBox<br><span class="lic">Apache 2.0</span> · 필요 시</div></div></td>
+<td>PDF 병합, 페이지 처리, 정해진 서식으로 파일 생성</td>
+<td>결재 문서를 화면 그대로 보존하려면 한글 글꼴·표·페이지 나눔까지 검증 필요. 라이브러리 선정만으로 출력 품질이 정해지지 않는다</td></tr>
+
+<tr><td class="l">검색</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/opensearch" alt=""><div>OpenSearch<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>게시글·문서·결재 제목과 본문 검색. 로그 저장도 겸함</td>
+<td>색인 대상 수집, 첨부 본문 추출, 권한 변경·삭제 반영. <b>비공개 결재 문서가 검색 결과 제목이나 미리보기에 노출되지 않게 권한 적용</b></td></tr>
+
+<tr><td class="l">첨부 본문 추출</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/apache" alt=""><div>Apache Tika<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>첨부된 Word·Excel·PDF 안의 글자를 꺼내 검색 색인에 넣는다</td>
+<td>이것이 없으면 <b>검색이 제목만 걸린다.</b> 첨부 안의 내용으로는 찾지 못한다. 파일 종류 판별과 글자 추출을 한 번에 해주므로 OpenSearch 와 짝으로 둔다. 추출 실패한 파일 처리와 권한 적용은 직접</td></tr>
+
+<tr><td class="l">실시간 알림</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/spring" alt=""><div>Spring WebSocket<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>결재 요청·반려, 댓글, 업무 알림을 접속 중인 직원에게 전달</td>
+<td>알림 이력·읽음 처리·재접속 후 조회. 현 Spring Boot 구성이면 별도 서버 없이 시작 가능</td></tr>
+
+<tr><td class="l">쪽지 · 사내 메신저</td>
+<td>라이브러리 쓰지 않음<br><span class="lic cond">직접 개발</span></td>
+<td>명세의 쪽지 9본에 대화방·파일 주고받기·읽음 표시를 얹는다. 실시간 전달은 이미 쓰기로 한 Spring WebSocket, 사람 고르기는 공용 조직도 팝업, 대화 검색은 OpenSearch 를 그대로 쓴다. <b>화면 6본 정도가 늘어난다</b></td>
+<td><b>기성 제품을 검토했으나 납품 제품에는 맞지 않는다.</b> Rocket.Chat 무료판은 동시 100명 제한, SSO 없음, 푸시 월 1만건, 폐쇄망에서는 읽기 전용이다(제작사 공식 요금 안내 기준). 제한을 풀려면 사람 수대로 매년 돈을 내야 해서 납품처가 늘수록 비용이 는다. 직접 만들면 인원·푸시 제한이 없고 폐쇄망에서 돌며 그룹웨어 로그인을 그대로 쓴다. <b>개발자 1명 기준 1.5~2개월 추정</b></td></tr>
+
+<tr><td class="l">화상회의</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/jitsi" alt=""><div>Jitsi Meet<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>회의실 예약에서 바로 회의방 열기, 결재 협의, 재택 회의</td>
+<td><b>명세 784본에 없는 항목이다.</b> 자체 서버에 세울 수 있고 사용자 수 제한이 없다. 다만 영상은 서버 자원을 크게 쓰므로 <b>동시 회의 수에 맞춰 장비를 따로 잡아야 한다.</b> 회의방 생성·입장 권한만 우리가 연동</td></tr>
+
+<tr><td class="l">모바일</td>
+<td>PWA(설치형 웹)로 시작<br>앱이 필요하면 Capacitor <span class="lic">MIT</span></td>
+<td>결재 승인·반려, 알림 확인. 명세의 GW-177 모바일 결재 설정, GW-178 결재 푸시 알림 관리</td>
+<td><b>화면을 반응형으로 만들면 앱 없이도 쓸 수 있다.</b> 스토어 등록·심사·배포가 없어 제일 싸다. 푸시 알림은 웹 표준으로 가능하다. 스토어에 올라간 앱을 원하면 <b>Capacitor</b> 로 <b>지금 화면 그대로</b> 감싼다 — React Native 는 화면을 다시 만들어야 해서 이 구조에 맞지 않는다. PC 설치본(.exe)이 필요하면 같은 방식으로 Electron 을 쓴다. <b>코드는 안 늘지만 서명·배포·스토어 심사가 붙으므로 일정에 따로 잡아야 한다</b></td></tr>
+
+<tr><td class="l">스케줄러</td>
+<td><div class="pz"><span class="mk">QZ</span><div>Quartz<br><span class="lic">Apache 2.0</span> · 조건부</div></div></td>
+<td>예약 공지 게시, 결재 독촉 알림, 야간 집계</td>
+<td>단순 정기 작업은 Spring 스케줄링으로 시작. 예약을 DB 에 저장하거나 여러 서버에서 실행을 조율해야 할 때 Quartz 적용</td></tr>
+
+<tr><td class="l">인증 · 권한</td>
+<td><div class="pz"><img src="https://cdn.simpleicons.org/springsecurity" alt=""><div>Spring Security<br><span class="lic">Apache 2.0</span></div></div></td>
+<td>로그인, 부서·직책·문서별 권한 검사</td>
+<td>Re:Born 인증 체계를 그대로 사용한다. 부서·직책·문서별 권한 검사만 그룹웨어에 맞춰 구현</td></tr>
+
+<tr><td class="l">파일 저장</td>
+<td>서버 파일시스템 · NAS<br>필요 시 SeaweedFS <span class="lic">Apache 2.0</span></td>
+<td>게시판 첨부, 결재 증빙, 문서함 원본·수정본</td>
+<td>서버 디스크로 시작. 분산 저장은 규모가 커진 뒤 검토</td></tr>
+
+<tr><td class="l">조직도 · 사람 선택</td>
+<td>라이브러리 쓰지 않음<br><span class="lic cond">직접 개발</span></td>
+<td>결재선 지정, 쪽지 수신자, 일정 참석자, 참조자 — 사람을 고르는 자리마다 같은 팝업을 쓴다</td>
+<td><b>한 번 만들어 전 모듈이 쓰는 공용 팝업이다.</b> 부서 접기·펴기, 여러 명 선택, 퇴직자 숨김, 최근 선택 기억. 트리를 그리는 것 자체는 접고 펴는 상태 하나뿐이라 라이브러리를 쓰지 않는다. 손이 가는 쪽은 부서 권한·검색·선택 규칙이고 그건 어차피 직접 만든다</td></tr>
+
+<tr><td class="l">결재 양식 디자이너</td>
+<td>마땅한 무료 제품 없음<br><span class="lic cond">직접 개발</span></td>
+<td>관리자가 결재 양식을 끌어다 만드는 화면 (GW-092)</td>
+<td>무료로 쓸 만한 폼 디자이너가 없다. 상용은 유료고 공개판은 라이선스가 걸린다. <b>TipTap 위에 고정 영역과 입력 영역을 얹는 방식으로 직접 만든다.</b> 전자결재에서 제일 품이 많이 드는 화면이므로 일정에 따로 잡아야 한다</td></tr>
+
+<tr><td class="l">첨부 검사</td>
+<td><div class="pz"><span class="mk">CA</span><div>ClamAV<br><span class="lic cond">GPL — 프로세스 분리</span></div></div></td>
+<td>게시판·결재 첨부 업로드 시 악성코드 검사</td>
+<td>우리 코드에 링크하지 않고 <b>별도 데몬에 파일을 보내 결과만 받는다.</b> 그래서 GPL 이지만 납품 제품의 소스 공개 의무가 생기지 않는다. 검사 실패 시 업로드를 막을지 경고만 할지는 정해야 한다</td></tr>
+</table>
+
+<h2>3. 화면 예시</h2>
+<p class="note" style="margin:0 0 14px">실제 제품 캡처가 아니라 어떤 형태의 화면인지 보이기 위해 그린 예시다.</p>
+<div class="shots">
+
+  <div class="shot">
+    <div class="ui">
+      <div class="bar">파일 &nbsp; 홈 &nbsp; 삽입 &nbsp; 레이아웃 &nbsp; 보기</div>
+      <div class="tb"><i class="w"></i><i></i><i></i><i></i><i class="w"></i><i></i><i></i></div>
+      <div class="page">
+        <div class="ln t"></div><div class="ln m"></div><div class="ln"></div>
+        <div class="ln s"></div><div class="ln m"></div><div class="ln"></div>
+      </div>
+    </div>
+    <div class="cap"><b>Collabora Online</b><span>브라우저에서 Word · Excel 파일을 열고 편집</span></div>
+  </div>
+
+  <div class="shot">
+    <div class="ui">
+      <div class="tb"><i></i><i></i><i></i><i class="w"></i><i></i><i></i><i class="w"></i></div>
+      <div style="padding:12px 14px">
+        <div class="ln t"></div><div class="ln m"></div><div class="ln"></div>
+        <div class="ln s"></div><div class="ln m"></div><div class="ln"></div>
+        <div class="ln s"></div>
+      </div>
+    </div>
+    <div class="cap"><b>TipTap</b><span>게시글 · 기안 본문 작성기. 겉모습은 우리가 만든다</span></div>
+  </div>
+
+  <div class="shot">
+    <div class="ui">
+      <div style="padding:7px 8px 0"><table class="g">
+        <tr><th>문서번호</th><th>제목</th><th>기안자</th><th class="n">금액</th></tr>
+        <tr><td>2026-0412</td><td>비품 구매 요청</td><td>김상현</td><td class="n">1,240,000</td></tr>
+        <tr><td>2026-0411</td><td>출장 신청서</td><td>박지은</td><td class="n">380,000</td></tr>
+        <tr><td>2026-0410</td><td>외주 계약 승인</td><td>이도윤</td><td class="n">8,500,000</td></tr>
+        <tr><td>2026-0409</td><td>교육비 집행</td><td>최하늘</td><td class="n">600,000</td></tr>
+        <tr><td>2026-0408</td><td>회의실 증설</td><td>정민호</td><td class="n">2,100,000</td></tr>
+      </table></div>
+    </div>
+    <div class="cap"><b>AG Grid Community</b><span>결재함 · 문서대장 등 목록 화면 전체</span></div>
+  </div>
+
+  <div class="shot">
+    <div class="ui">
+      <div class="cal">
+        <div class="hd">일</div><div class="hd">월</div><div class="hd">화</div><div class="hd">수</div><div class="hd">목</div><div class="hd">금</div><div class="hd">토</div>
+        <div></div><div></div><div class="on"></div><div></div><div></div><div class="on"></div><div></div>
+        <div></div><div class="on"></div><div></div><div></div><div class="on"></div><div></div><div></div>
+        <div></div><div></div><div></div><div class="on"></div><div></div><div></div><div></div>
+        <div class="on"></div><div></div><div></div><div></div><div></div><div class="on"></div><div></div>
+      </div>
+    </div>
+    <div class="cap"><b>FullCalendar</b><span>개인 · 부서 일정, 회의실 예약 현황</span></div>
+  </div>
+
+  <div class="shot">
+    <div class="ui">
+      <div class="flow">
+        <b>기안</b><s>&rarr;</s><b>팀장</b><s>&rarr;</s><b>부서장</b><s>&rarr;</s><b>완료</b>
+      </div>
+      <div style="padding:0 14px">
+        <div class="ln t"></div><div class="ln m"></div><div class="ln s"></div><div class="ln m"></div>
+      </div>
+    </div>
+    <div class="cap"><b>Flowable</b><span>결재 단계 진행과 이력을 엔진이 관리</span></div>
+  </div>
+
+  <div class="shot">
+    <div class="ui">
+      <div class="pdfbar">계약서.pdf &nbsp;&nbsp; 1 / 12</div>
+      <div class="pdf">
+        <div class="ln t"></div><div class="ln m"></div><div class="ln"></div>
+        <div class="ln s"></div><div class="ln m"></div><div class="ln"></div>
+        <div class="ln m"></div><div class="ln s"></div>
+      </div>
+    </div>
+    <div class="cap"><b>PDF.js</b><span>PDF 첨부를 다운로드 없이 열람</span></div>
+  </div>
+
+</div>
+
+<h2>4. 서비스 감시</h2>
+<table>
+<tr><th style="width:18%">역할</th><th style="width:22%">제품 · 라이선스</th><th>내용</th></tr>
+<tr><td class="l">애플리케이션 지표</td><td><div class="pz"><img src="https://cdn.simpleicons.org/spring" alt=""><div>Spring Boot Actuator<br>+ Micrometer <span class="lic">Apache 2.0</span></div></div></td><td>응답 시간, 오류율, DB 커넥션 풀, 메모리</td></tr>
+<tr><td class="l">서버 지표</td><td><div class="pz"><img src="https://cdn.simpleicons.org/prometheus" alt=""><div>Prometheus + node_exporter<br><span class="lic">Apache 2.0</span></div></div></td><td>CPU · 메모리 · 디스크 · 네트워크 수집과 보관</td></tr>
+<tr><td class="l">경보</td><td><div class="pz"><img src="https://cdn.simpleicons.org/prometheus" alt=""><div>Alertmanager<br><span class="lic">Apache 2.0</span></div></div></td><td>임계치 초과 시 메일 · 문자 · 웹훅 발송</td></tr>
+<tr><td class="l">로그 수집·검색</td><td><div class="pz"><img src="https://cdn.simpleicons.org/opensearch" alt=""><div>OpenSearch<br><span class="lic">Apache 2.0</span></div></div></td><td>검색용으로 이미 들어가는 제품을 로그 저장에 함께 사용. Loki 는 AGPL 이라 제외</td></tr>
+<tr><td class="l">외형 감시</td><td><div class="pz"><img src="https://cdn.simpleicons.org/uptimekuma" alt=""><div>Uptime Kuma<br><span class="lic">MIT</span></div></div></td><td>바깥에서 주기적으로 접속해 확인. <b>서버가 통째로 멈춰도 알 수 있다.</b> 컨테이너 하나로 설치</td></tr>
+</table>
+
+<table style="margin-top:14px">
+<tr><th style="width:30%">감시 항목</th><th>경보 기준</th></tr>
+<tr><td class="l">서비스 응답</td><td>응답 없음 1분</td></tr>
+<tr><td class="l">응답 속도</td><td>평균 3초 초과</td></tr>
+<tr><td class="l">디스크</td><td>사용률 80%</td></tr>
+<tr><td class="l">메모리 · CPU</td><td>90% 가 5분 지속</td></tr>
+<tr><td class="l">DB</td><td>커넥션 풀 고갈</td></tr>
+<tr><td class="l">메일 발송</td><td>실패 누적</td></tr>
+<tr><td class="l">배치</td><td>지정 시각에 실행되지 않음</td></tr>
+</table>
+<p class="note">경보는 고객사 담당자와 <b>우리 팀에 함께</b> 가도록 설정한다. 고객사만 받으면 감시하는 의미가 없다.</p>
+
+<p class="note" style="margin-top:26px">공개 자료와 각 프로젝트 저장소 기준이며 법률 자문이 아니다. 실제 적용 전 각 저장소의 LICENSE 파일을 확인하고, 납품 계약 전 법무 검토를 받는다.</p>
+
+</div></body></html>

@@ -1,0 +1,21 @@
+services:
+  vllm:
+    image: ${GW_VLLM_IMAGE:-vllm/vllm-openai-cpu@sha256:5af55dea0e78377c16e1c54d328e6a39134d62ea6c88374fd6bebe2918977a35}
+    command:
+      - ${GW_AI_MODEL:-Qwen/Qwen2.5-1.5B-Instruct}
+      - --max-model-len
+      - ${GW_VLLM_CONTEXT:-8192}
+      - --dtype
+      - bfloat16
+      - --enforce-eager
+    environment:
+      VLLM_CPU_KVCACHE_SPACE: "2"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - model-cache:/root/.cache/huggingface
+    shm_size: 2gb
+
+volumes:
+  model-cache:
+    name: gw-vllm-cache

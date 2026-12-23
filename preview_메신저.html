@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메신저 화면 시안 — 그룹웨어</title>
+<style>
+:root{
+  --bg:#eef1f6; --panel:#fff; --line:#dde2ea; --line2:#eef1f5;
+  --ink:#1f2430; --mute:#6d7682; --accent:#1b4ea8; --accent2:#163d82;
+  --ok:#12663a; --warn:#8a6212; --no:#b1342c;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Malgun Gothic","맑은 고딕",system-ui,sans-serif;font-size:14px;line-height:1.55}
+
+.top{background:var(--accent);color:#fff;display:flex;align-items:center;
+  gap:18px;padding:0 2vw;height:52px}
+.top .logo{font-weight:800;font-size:17px;letter-spacing:-.3px}
+.top .logo span{opacity:.65;font-weight:400;font-size:12px;margin-left:7px}
+.top .who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}
+.top .role{background:rgba(255,255,255,.18);border-radius:10px;padding:2px 9px;font-size:11.5px}
+.live{width:8px;height:8px;border-radius:50%;background:#5fd39a;
+  box-shadow:0 0 0 3px rgba(95,211,154,.25);display:inline-block}
+.top button{font:inherit;font-size:13px;padding:5px 12px;border-radius:5px;
+  border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+
+.wrap{display:flex;min-height:calc(100vh - 52px)}
+nav{width:196px;flex:0 0 196px;background:#fff;border-right:1px solid var(--line);padding:12px 0}
+nav a{display:flex;align-items:center;gap:9px;font-size:14px;color:#44505f;
+  padding:10px 18px;text-decoration:none;cursor:pointer}
+nav a:hover{background:#f3f6fb}
+nav a.on{background:#eaf1fb;color:var(--accent);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+nav a i{font-style:normal;font-size:15px;width:18px;text-align:center}
+nav .badge{margin-left:auto;background:var(--no);color:#fff;border-radius:9px;
+  font-size:11px;padding:1px 7px;font-weight:700}
+main{flex:1;padding:18px 2vw 40px;min-width:0}
+
+h2.ttl{font-size:18px;margin:0 0 3px}
+p.sub{color:var(--mute);font-size:12.5px;margin:0 0 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:16px}
+.note{background:#fbfcfe;border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:6px;padding:11px 14px;font-size:12.5px;color:#4a5461;line-height:1.75}
+.note b{color:var(--ink)}
+.tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;font-weight:700}
+.tag.b{background:#eaf1fb;color:var(--accent)}
+.tag.g{background:#e4f3ea;color:var(--ok)}
+.tag.m{background:#f1f3f7;color:#5c6572}
+
+/* ───────── 대화 화면 ───────── */
+.chat{display:flex;height:66vh;min-height:430px;border:1px solid var(--line);
+  border-radius:8px;overflow:hidden;background:#fff}
+
+.rooms{width:270px;flex:0 0 270px;border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-width:0}
+.rooms .head{padding:11px 13px;border-bottom:1px solid var(--line2);display:flex;align-items:center}
+.rooms .head b{font-size:14px}
+.rooms .head button{margin-left:auto;font:inherit;font-size:12px;padding:4px 10px;
+  border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:14px;cursor:pointer}
+.rooms .list{flex:1;overflow:auto}
+.room{display:flex;gap:10px;padding:11px 13px;cursor:pointer;border-bottom:1px solid #f4f6fa}
+.room:hover{background:#f6f9fd}
+.room.on{background:#eaf1fb;box-shadow:inset 3px 0 0 var(--accent)}
+.room .av{width:36px;height:36px;border-radius:11px;flex:0 0 36px;color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+  background:var(--accent)}
+.room .av.grp{background:#4a7bc8;border-radius:11px}
+.room .mid{flex:1;min-width:0}
+.room .nm{font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.room .nm small{font-weight:400;color:var(--mute);font-size:11.5px}
+.room .last{color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room .rt{text-align:right;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.room .at{color:#97a0ad;font-size:11px}
+.room .un{background:var(--no);color:#fff;border-radius:10px;font-size:11px;
+  padding:1px 7px;font-weight:700}
+
+.talk{flex:1;display:flex;flex-direction:column;min-width:0}
+.talk .head{padding:11px 16px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:9px}
+.talk .head b{font-size:14.5px}
+.talk .head .people{color:var(--mute);font-size:12px}
+.talk .head .right{margin-left:auto;display:flex;gap:6px}
+.talk .head .right button{font:inherit;font-size:12px;padding:4px 10px;border:1px solid var(--line);
+  background:#fff;border-radius:5px;cursor:pointer;color:#44505f}
+
+.flow{flex:1;overflow:auto;padding:16px;background:#f7f9fc}
+.day{text-align:center;margin:6px 0 14px}
+.day span{background:#e4e9f1;color:#5c6572;border-radius:11px;font-size:11.5px;padding:2px 11px}
+
+.line{display:flex;gap:9px;margin-bottom:12px;align-items:flex-end}
+.line .av{width:30px;height:30px;border-radius:50%;flex:0 0 30px;background:#8294ae;color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.line .box{max-width:62%}
+.line .nm{font-size:12px;color:#55606e;margin:0 0 3px 2px}
+.line .bub{background:#fff;border:1px solid #e3e8f0;border-radius:4px 12px 12px 12px;
+  padding:8px 12px;font-size:13.5px;white-space:pre-wrap}
+.line .at{font-size:11px;color:#97a0ad;margin-bottom:2px}
+
+.line.me{flex-direction:row-reverse}
+.line.me .box{text-align:right}
+.line.me .bub{background:var(--accent);color:#fff;border-color:var(--accent);
+  border-radius:12px 4px 12px 12px;text-align:left;display:inline-block}
+.line.me .at{text-align:right}
+/* 슬랙형 — 전부 왼쪽, 말풍선 없음 */
+.flow.flat{background:#fff;padding:10px 6px}
+.flow.flat .line{flex-direction:row;gap:10px;margin:0;padding:6px 12px;align-items:flex-start}
+.flow.flat .line:hover{background:#f7f9fc}
+.flow.flat .line .av{border-radius:8px;background:#8294ae}
+.flow.flat .line.me .av{background:var(--accent)}
+.flow.flat .line .box{max-width:none;flex:1;text-align:left}
+.flow.flat .line .nm{margin:0 0 2px;font-size:13px;font-weight:700;color:var(--ink)}
+.flow.flat .line .nm em{font-style:normal;font-weight:400;color:#97a0ad;font-size:11.5px;margin-left:7px}
+.flow.flat .line .bub{background:none;border:0;padding:0;border-radius:0;color:var(--ink)}
+.flow.flat .line.me .bub{background:none;color:var(--ink);display:block}
+.flow.flat .line > .at{display:none}
+.flow.flat .day span{background:#eef1f6}
+
+.sw{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.sw button{border:0;background:#fff;font:inherit;font-size:12px;padding:4px 11px;cursor:pointer;color:#55606e}
+.sw button.on{background:var(--accent);color:#fff;font-weight:600}
+
+.unread-mark{display:flex;align-items:center;gap:9px;margin:4px 0 14px;color:var(--no);font-size:11.5px}
+.unread-mark:before,.unread-mark:after{content:"";flex:1;height:1px;background:#f0cfcd}
+
+.say{border-top:1px solid var(--line2);padding:10px 12px;display:flex;gap:8px;align-items:flex-end;background:#fff}
+.say textarea{flex:1;border:1px solid var(--line);border-radius:7px;padding:9px 11px;
+  font:inherit;font-size:13.5px;resize:none;height:42px;max-height:110px}
+.say textarea:focus{outline:2px solid #cddcf5;outline-offset:-1px;border-color:var(--accent)}
+.say button{font:inherit;font-size:13px;font-weight:600;padding:10px 18px;border-radius:7px;
+  border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;height:42px}
+
+/* 쪽지창 */
+.toasts{position:fixed;right:18px;bottom:18px;z-index:120;display:flex;
+  flex-direction:column;gap:9px;width:min(340px,86vw);color:var(--ink)}
+.toast{background:#fff;border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:8px;padding:10px 13px;box-shadow:0 10px 30px rgba(20,28,40,.18);cursor:pointer}
+.toast .k{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.toast .k .at{color:var(--mute);font-size:11.5px}
+.toast .k button{margin-left:auto;border:0;background:none;cursor:pointer;color:#9aa3b0;font-size:16px;line-height:1}
+.toast b{font-size:13.5px}
+.toast .bd{font-size:12.5px;margin-top:2px;color:#59636f}
+
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th,table.t td{padding:8px 9px;border-bottom:1px solid var(--line2);text-align:left}
+table.t th{background:#f6f8fc;color:#50596a;font-weight:600;font-size:12.5px}
+table.t td.c,table.t th.c{text-align:center}
+
+@media (max-width:900px){
+  .wrap{flex-direction:column}
+  nav{width:auto;flex:none;display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:0}
+  nav a{white-space:nowrap;padding:12px 14px}
+  .chat{flex-direction:column;height:auto}
+  .rooms{width:auto;flex:none;border-right:0;border-bottom:1px solid var(--line);max-height:230px}
+  .talk{min-height:420px}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="logo">그룹웨어<span>메신저 화면 시안</span></div>
+  <div class="who">
+    <span>홍길동 사원 (전산팀)</span>
+    <span class="role">일반</span>
+    <span class="live" title="알림 연결됨"></span>
+    <button>로그아웃</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <nav>
+    <a><i>⌂</i>메인</a>
+    <a><i>⚭</i>조직도</a>
+    <a><i>▦</i>일정</a>
+    <a><i>✉</i>쪽지</a>
+    <a class="on"><i>💬</i>대화<span class="badge" id="navBadge">4</span></a>
+    <a><i>✎</i>기안 작성</a>
+    <a><i>✓</i>결재함</a>
+    <a><i>▤</i>문서함</a>
+    <a><i>▦</i>게시판</a>
+    <a><i>▭</i>예약</a>
+    <a><i>⌕</i>통합 검색</a>
+  </nav>
+
+  <main>
+    <h2 class="ttl">대화</h2>
+    <p class="sub">왼쪽에서 방을 고른다. 방을 누르면 안 읽은 수가 사라진다. 사람을 고르면 1:1 방이 열린다.</p>
+
+    <div class="chat">
+      <!-- 방 목록 -->
+      <div class="rooms">
+        <div class="head">
+          <b>대화방</b>
+          <button onclick="alert('조직도 팝업에서 사람을 고릅니다.\n한 명이면 1:1, 여러 명이면 그룹방이 열립니다.')">새 대화</button>
+        </div>
+        <div class="list" id="roomList"></div>
+      </div>
+
+      <!-- 대화 -->
+      <div class="talk">
+        <div class="head">
+          <b id="roomName"></b>
+          <span class="people" id="roomPeople"></span>
+          <span class="right">
+            <span class="sw" style="margin-right:4px">
+              <button id="swA" class="on" onclick="setStyle(0)">카톡형</button>
+              <button id="swB" onclick="setStyle(1)">슬랙형</button>
+            </span>
+            <button onclick="alert('조직도 팝업에서 사람을 더 넣습니다.')">사람 넣기</button>
+            <button onclick="alert('이 방에서 나갑니다. 남은 사람끼리는 그대로 이어집니다.')">나가기</button>
+          </span>
+        </div>
+        <div class="flow" id="flow"></div>
+        <div class="say">
+          <textarea id="box" placeholder="Enter 보내기 · Shift+Enter 줄바꿈"></textarea>
+          <button onclick="send()">보내기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin:0 0 12px;font-size:14.5px">안 읽은 수는 어떻게 나오나</h3>
+      <table class="t">
+        <thead>
+          <tr><th>방</th><th class="c">방의 마지막 순번</th><th class="c">내가 읽은 순번</th><th class="c">안 읽은 수</th></tr>
+        </thead>
+        <tbody id="calc"></tbody>
+      </table>
+      <div class="note" style="margin-top:12px">
+        안 읽은 수를 <b>따로 세어 저장하지 않는다</b>. 방의 마지막 순번에서 내가 읽은 순번을 뺀다.
+        따로 세면 창을 여러 개 열거나 서버가 잠깐 끊겼을 때 반드시 어긋난다.
+      </div>
+    </div>
+
+    <div class="note">
+      이 화면은 <b>브라우저 안</b>에서 돈다. 설치 파일이 아니다.
+      바탕화면 아이콘과 「그룹웨어를 꺼도 오는 알림」이 필요하면 이 화면을 그대로 창에 감싸면 된다 —
+      슬랙·팀즈가 그렇게 되어 있다.
+      <br>
+      말이 오가는 길은 <b>결재·공지·쪽지 알림에 이미 깔아 둔 그 길</b>이다. 새로 파지 않는다.
+    </div>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const ME = "홍길동";
+const now = new Date();
+const hm = d => String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+const ago = m => hm(new Date(now.getTime() - m*60000));
+
+const ROOMS = [
+  { id:"r1", type:"grp", name:"전산팀", people:"김부장 · 정사원 · 관리자 · 나", last:30, read:27,
+    talk:[
+      {who:"김부장", at:ago(96), t:"내일 오전에 장비 들어옵니다. 자리 비우지 말아 주세요."},
+      {who:ME,       at:ago(94), t:"몇 시쯤이요?"},
+      {who:"김부장", at:ago(92), t:"10시 전후라고 합니다."},
+      {who:"정사원", at:ago(40), t:"수령은 제가 하겠습니다."},
+      {mark:true},
+      {who:"김부장", at:ago(12), t:"그럼 정사원이 받고 홍길동이 설치 맡아 주세요."},
+      {who:"관리자", at:ago(9),  t:"반입 명세는 문서함에 올려 뒀습니다."},
+      {who:"김부장", at:ago(4),  t:"확인했습니다."},
+    ]},
+  { id:"r2", type:"one", name:"김부장", people:"1:1", last:12, read:11,
+    talk:[
+      {who:"김부장", at:ago(220), t:"지난주 결재 건 처리됐나요?"},
+      {who:ME,       at:ago(218), t:"오늘 올렸습니다. 결재함 보시면 있습니다."},
+      {mark:true},
+      {who:"김부장", at:ago(35),  t:"봤습니다. 승인했어요."},
+    ]},
+  { id:"r3", type:"grp", name:"회계팀 협의", people:"이과장 · 박차장 · 나", last:8, read:8,
+    talk:[
+      {who:"이과장", at:ago(300), t:"결산 자료 초안 공유드립니다."},
+      {who:ME,       at:ago(296), t:"받았습니다. 내일까지 검토하겠습니다."},
+      {who:"박차장", at:ago(290), t:"저도 같이 보겠습니다."},
+    ]},
+  { id:"r4", type:"one", name:"서대리", people:"1:1", last:5, read:5,
+    talk:[
+      {who:"서대리", at:ago(600), t:"영업 자료 관련해서 잠깐 통화 가능하실까요?"},
+      {who:ME,       at:ago(598), t:"네, 오후에 연락드리겠습니다."},
+    ]},
+];
+
+let cur = ROOMS[0];
+let flat = false;        // false 카톡형 · true 슬랙형
+
+function setStyle(k){
+  flat = !!k;
+  document.getElementById("swA").classList.toggle("on", !flat);
+  document.getElementById("swB").classList.toggle("on", flat);
+  drawTalk();
+}
+
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const initial = s => s.slice(0,1);
+
+function drawRooms(){
+  document.getElementById("roomList").innerHTML = ROOMS.map(r => {
+    const un = r.last - r.read;
+    const last = [...r.talk].reverse().find(x => !x.mark);
+    return `<div class="room ${r.id===cur.id?"on":""}" onclick="pick('${r.id}')">
+      <div class="av ${r.type==='grp'?'grp':''}">${r.type==='grp' ? '▣' : esc(initial(r.name))}</div>
+      <div class="mid">
+        <div class="nm">${esc(r.name)} ${r.type==='grp' ? '<small>'+r.people.split(' · ').length+'명</small>' : ''}</div>
+        <div class="last">${esc(last.who===ME?'나: ':'')}${esc(last.t)}</div>
+      </div>
+      <div class="rt">
+        <span class="at">${last.at}</span>
+        ${un>0 ? `<span class="un">${un}</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  const total = ROOMS.reduce((a,r)=>a+(r.last-r.read),0);
+  const b = document.getElementById("navBadge");
+  b.textContent = total; b.style.display = total ? "inline-block" : "none";
+
+  document.getElementById("calc").innerHTML = ROOMS.map(r =>
+    `<tr><td>${esc(r.name)}</td><td class="c">${r.last}</td><td class="c">${r.read}</td>
+     <td class="c">${r.last-r.read>0 ? '<span class="tag" style="background:#fbeceb;color:#b1342c">'+(r.last-r.read)+'</span>' : '<span class="tag m">0</span>'}</td></tr>`
+  ).join("");
+}
+
+function drawTalk(){
+  document.getElementById("roomName").textContent = cur.name;
+  document.getElementById("roomPeople").textContent = cur.people;
+  const f0 = document.getElementById("flow");
+  f0.className = "flow" + (flat ? " flat" : "");
+  f0.innerHTML =
+    `<div class="day"><span>오늘</span></div>` +
+    cur.talk.map(m => {
+      if (m.mark) return `<div class="unread-mark">여기서부터 안 읽음</div>`;
+      const me = m.who === ME;
+      if (flat) {
+        return `<div class="line ${me?"me":""}">
+          <div class="av">${esc(initial(me ? "나" : m.who))}</div>
+          <div class="box">
+            <div class="nm">${esc(me ? "홍길동 (나)" : m.who)}<em>${m.at}</em></div>
+            <div class="bub">${esc(m.t)}</div>
+          </div>
+        </div>`;
+      }
+      return `<div class="line ${me?"me":""}">
+        ${me ? "" : `<div class="av">${esc(initial(m.who))}</div>`}
+        <div class="box">
+          ${me ? "" : `<div class="nm">${esc(m.who)}</div>`}
+          <div class="bub">${esc(m.t)}</div>
+        </div>
+        <div class="at">${m.at}</div>
+      </div>`;
+    }).join("");
+  const f = document.getElementById("flow");
+  f.scrollTop = f.scrollHeight;
+}
+
+function pick(id){
+  cur = ROOMS.find(r => r.id === id);
+  cur.read = cur.last;                      // 방에 들어가면 읽은 것으로
+  cur.talk = cur.talk.filter(m => !m.mark);
+  drawRooms(); drawTalk();
+}
+
+function send(){
+  const box = document.getElementById("box");
+  const t = box.value.trim();
+  if (!t) return;
+  cur.talk.push({ who: ME, at: hm(new Date()), t });
+  cur.last++; cur.read = cur.last;
+  box.value = "";
+  drawRooms(); drawTalk();
+  setTimeout(reply, 1400);
+}
+
+const REPLIES = ["네, 확인했습니다.", "알겠습니다.", "자료 보고 다시 말씀드리겠습니다.", "좋습니다."];
+function reply(){
+  const who = cur.people.split(" · ")[0];
+  const t = REPLIES[Math.floor(Math.random()*REPLIES.length)];
+  cur.talk.push({ who, at: hm(new Date()), t });
+  cur.last++; cur.read = cur.last;
+  drawRooms(); drawTalk();
+  toast(cur.name, who + ": " + t);
+}
+
+function toast(title, body){
+  const d = document.createElement("div");
+  d.className = "toast";
+  d.innerHTML = `<div class="k"><span class="tag b">대화</span>
+      <span class="at">${hm(new Date())}</span><button onclick="this.closest('.toast').remove()">×</button></div>
+    <b>${esc(title)}</b><div class="bd">${esc(body)}</div>`;
+  document.getElementById("toasts").appendChild(d);
+  setTimeout(() => d.remove(), 6000);
+}
+
+document.getElementById("box").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+drawRooms(); drawTalk();
+setTimeout(() => toast("전산팀", "김부장: 내일 일정 확인 부탁드립니다."), 2500);
+</script>
+</body>
+</html>
