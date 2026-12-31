@@ -35,6 +35,10 @@ export function runCss(r) {
     css.push("background-color:" + (HL_TO_HEX[r.highlight] || r.highlight));
   }
   if (r.spacing) css.push("letter-spacing:" + r.spacing + "pt");
+  /* \ubb38\uc790 \ud14c\ub450\ub9ac\u00b7\uc74c\uc601 \u2014 \ud615\uad11\ud39c\uacfc \uac19\uc740 background-color \ub97c \uc4f0\uba74 \ub458\uc774 \uc11e\uc5ec
+     \uc11c\ub85c\ub97c \uc9c0\uc6b4\ub2e4. \uc74c\uc601\uc740 box-shadow \ub85c \uae54\uc544 \uac08\ub77c \ub454\ub2e4. */
+  if (r.charBorder) css.push("border:1px solid currentColor");
+  if (r.charShade && r.charShade !== "none") css.push("box-shadow:inset 0 0 0 999px " + r.charShade);
   if (r.vertAlign === "sup") css.push("vertical-align:super;font-size:smaller");
   else if (r.vertAlign === "sub") css.push("vertical-align:sub;font-size:smaller");
   return css.join(";");
@@ -63,12 +67,14 @@ function pieceOf(text, style) {
   if (style.highlight) r.highlight = style.highlight;
   if (style.vertAlign) r.vertAlign = style.vertAlign;
   if (style.spacing) r.spacing = style.spacing;
+  if (style.charBorder) r.charBorder = true;
+  if (style.charShade) r.charShade = style.charShade;
   return r;
 }
 
 /** 두 꾸밈이 같은가 — 같으면 조각을 합친다 */
 function sameLook(a, b) {
-  const keys = ["bold", "italic", "underline", "strike", "size", "font", "color", "highlight", "vertAlign", "spacing"];
+  const keys = ["bold", "italic", "underline", "strike", "size", "font", "color", "highlight", "vertAlign", "spacing", "charBorder", "charShade"];
   return keys.every((k) => (a[k] ?? null) === (b[k] ?? null));
 }
 
@@ -138,6 +144,11 @@ export function htmlToRuns(root) {
         if (h && h !== "#ffffff") next.highlight = HEX_TO_HL[h] || "yellow";
       }
       if (st.letterSpacing && st.letterSpacing.endsWith("pt")) next.spacing = Math.round(parseFloat(st.letterSpacing));
+      if (st.border && !st.border.startsWith("none") && !st.border.startsWith("0")) next.charBorder = true;
+      if (st.boxShadow && st.boxShadow.includes("inset")) {
+        const h = hex(st.boxShadow.match(/rgba?\([^)]*\)|#[0-9a-f]{3,6}/i)?.[0]);
+        if (h) next.charShade = h;
+      }
       if (st.verticalAlign === "super") next.vertAlign = "sup";
       else if (st.verticalAlign === "sub") next.vertAlign = "sub";
 

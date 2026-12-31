@@ -19,14 +19,6 @@ export const EXCEL_RIBBON = [
         { k: "big", i: "🖨", t: "인쇄", act: "print" },
         { k: "big", i: "✖", t: "닫기", act: "close" },
       ] },
-      { name: "페이지 설정", items: [
-        /* 「페이지 레이아웃」 탭을 두지 않기로 해서, 인쇄 전에 거치는 자리를 여기에 모았다 */
-        { k: "big", i: "▭", t: "여백", act: "mgNormal", menu: "margin" },
-        { k: "big", i: "▯", t: "용지 방향", act: "portrait", menu: "orientPage" },
-        { k: "big", i: "📄", t: "용지 크기", act: "paperA4", menu: "paper" },
-        { k: "big", i: "▣", t: "인쇄 영역", act: "printArea", menu: "printArea" },
-        { k: "big", i: "⎘", t: "페이지 나누기", act: "breakIns", menu: "pageBreak" },
-      ] },
       { name: "정보", items: [
         { k: "wide", i: "ⓘ", t: "문서 정보", act: "info" },
         { k: "br" },
@@ -49,8 +41,8 @@ export const EXCEL_RIBBON = [
       ] },
       { name: "글꼴", items: [
         { k: "font" }, { k: "size" },
-        { k: "b", i: "가˄", t: "글꼴 크게", act: "grow" },
-        { k: "b", i: "가˅", t: "글꼴 작게", act: "shrink" },
+        { k: "b", i: "가˄", t: "글꼴 크기 크게", act: "grow" },
+        { k: "b", i: "가˅", t: "글꼴 크기 작게", act: "shrink" },
         { k: "br" },
         { k: "b", i: "가", bold: true, t: "굵게", act: "bold" },
         { k: "b", i: "가", italic: true, t: "기울임꼴", act: "italic" },
@@ -69,8 +61,8 @@ export const EXCEL_RIBBON = [
         { k: "b", i: "≡", t: "왼쪽 맞춤", act: "alignL" },
         { k: "b", i: "≣", t: "가운데 맞춤", act: "alignC" },
         { k: "b", i: "≡", t: "오른쪽 맞춤", act: "alignR" },
-        { k: "b", i: "⇥", t: "들여쓰기 줄임", act: "indentDec" },
-        { k: "b", i: "⇤", t: "들여쓰기 늘림", act: "indentInc" },
+        { k: "b", i: "⇥", t: "내어쓰기", act: "indentDec" },
+        { k: "b", i: "⇤", t: "들여쓰기", act: "indentInc" },
         { k: "wide", i: "⿴", t: "병합하고 가운데 맞춤", act: "mergeCenter", menu: "merge", split: true },
       ] },
       { name: "표시 형식", items: [
@@ -147,7 +139,7 @@ export const EXCEL_RIBBON = [
       ] },
       { name: "링크", items: [{ k: "big", i: "⛓", t: "링크", act: "link" }] },
       { name: "텍스트", items: [
-        { k: "big", i: "▭", t: "텍스트 상자", act: "textBox" },
+        { k: "big", i: "▭", t: "텍스트 상자", act: "textBox", menu: "textBox", split: true },
         { k: "big", i: "▬", t: "머리글/바닥글", act: "headFoot" },
         { k: "big", i: "Ａ", t: "WordArt", act: "wordArt" },
         { k: "big", i: "✍", t: "서명란", act: "signLine" },
@@ -159,6 +151,61 @@ export const EXCEL_RIBBON = [
       ] },
     ],
   },
+
+  /* ── 페이지 레이아웃 ──
+   * 실제 엑셀의 묶음 차례 테마 › 페이지 설정 › 크기 조정 › 시트 옵션 › 정렬 을 그대로 둔다.
+   * 「시트 옵션」은 엑셀에서 눈금선·제목을 각각 「보기」·「인쇄」 체크 두 개로 둔다.
+   */
+  { tab: "페이지 레이아웃",
+    groups: [
+      { name: "테마", items: [
+        { k: "big", i: "🎨", t: "테마", act: "themeOffice", menu: "theme" },
+        { k: "wide", i: "🖌", t: "색", act: "tcOffice", menu: "themeColor" },
+        { k: "br" },
+        { k: "wide", i: "🔤", t: "글꼴", act: "tfOffice", menu: "themeFont" },
+        { k: "br" },
+        { k: "wide", i: "✨", t: "효과", act: "teOffice", menu: "themeEffect" },
+      ] },
+      { name: "페이지 설정", items: [
+        { k: "big", i: "▭", t: "여백", act: "mgNormal", menu: "margin" },
+        { k: "big", i: "▯", t: "용지 방향", act: "portrait", menu: "orientPage" },
+        { k: "big", i: "📄", t: "크기", act: "paperA4", menu: "paper" },
+        { k: "big", i: "▣", t: "인쇄 영역", act: "printArea", menu: "printArea" },
+        { k: "big", i: "⎘", t: "나누기", act: "breakIns", menu: "pageBreak" },
+        { k: "big", i: "🖼", t: "배경", act: "sheetBg" },
+        { k: "big", i: "⇥", t: "인쇄 제목", act: "printTitles" },
+      ] },
+      { name: "크기 조정", items: [
+        { k: "wide", i: "↔", t: "너비", act: "fitWidth" },
+        { k: "br" },
+        { k: "wide", i: "↕", t: "높이", act: "fitHeight" },
+        { k: "br" },
+        { k: "wide", i: "%", t: "배율", act: "printScale" },
+      ] },
+      { name: "시트 옵션", items: [
+        { k: "wide", i: "▦", t: "눈금선 보기", act: "grid" },
+        { k: "br" },
+        { k: "wide", i: "🖨", t: "눈금선 인쇄", act: "gridPrint" },
+        { k: "br" },
+        { k: "wide", i: "⊞", t: "제목 보기", act: "head" },
+        { k: "br" },
+        { k: "wide", i: "🖨", t: "제목 인쇄", act: "headPrint" },
+      ] },
+      { name: "정렬", items: [
+        { k: "wide", i: "⬆", t: "앞으로 가져오기", act: "objFwd", menu: "objFrontMenu", split: true },
+        { k: "br" },
+        { k: "wide", i: "⬇", t: "뒤로 보내기", act: "objBack", menu: "objBackMenu", split: true },
+        { k: "br" },
+        { k: "wide", i: "▣", t: "선택 창", act: "selPane" },
+        { k: "br" },
+        { k: "wide", i: "▤", t: "맞춤", act: "alignObjL", menu: "objAlign" },
+        { k: "br" },
+        { k: "wide", i: "⧉", t: "그룹화", act: "objGroupDo", menu: "objGroup" },
+        { k: "br" },
+        { k: "wide", i: "⟳", t: "회전", act: "rotObjR", menu: "objRotate" },
+      ] },
+    ] },
+
   {
     tab: "수식",
     groups: [
@@ -221,9 +268,9 @@ export const EXCEL_RIBBON = [
         { k: "wide", i: "🔗", t: "통합 문서 연결", act: "connList" },
       ] },
       { name: "정렬 및 필터", items: [
-        { k: "b", i: "↓A", t: "오름차순 정렬", act: "sortAsc" },
+        { k: "b", i: "↓A", t: "텍스트 오름차순 정렬", act: "sortAsc" },
         { k: "br" },
-        { k: "b", i: "↑A", t: "내림차순 정렬", act: "sortDesc" },
+        { k: "b", i: "↑A", t: "텍스트 내림차순 정렬", act: "sortDesc" },
         { k: "big", i: "⇅", t: "정렬", act: "sortAsk" },
         { k: "big", i: "▽", t: "필터", act: "filter" },
         { k: "wide", i: "✖", t: "지우기", act: "filterOff" },
@@ -339,15 +386,15 @@ EXCEL_RIBBON.push({
   ],
 });
 
-/** 워드 · PPT 는 쓰는 것만 추려 둔다 (엑셀 전용 기능은 뺀다) */
+/** 글자만 있는 문서(txt·csv…)는 쓰는 것만 추려 둔다 (엑셀 전용 기능은 뺀다) */
 const DROP_FOR_DOC = new Set([
   "표시 형식", "스타일", "셀", "스파크라인", "필터", "조사식", "계산",
   "데이터 가져오기 및 변환", "쿼리 및 연결", "정렬 및 필터", "데이터 도구", "예측", "개요",
   "시트 옵션", "보호",
 ]);
 
-/* PPT·글자문서가 아직 엑셀 리본에서 갈라 쓰는 자리.
-   워드처럼 따로 떼어내야 하지만, 그 전까지는 엑셀 전용 묶음만 걷어내고 쓴다. */
+/* 글자문서가 엑셀 리본에서 갈라 쓰는 자리.
+   워드는 wordRibbon.js, PPT 는 pptRibbon.js 로 이미 떼어냈다. */
 const COMMON_DOC = EXCEL_RIBBON
   .filter((t) => t.tab !== "데이터")
   .map((t) => ({ ...t, groups: t.groups.filter((g) => !DROP_FOR_DOC.has(g.name)) }))
@@ -356,114 +403,6 @@ const COMMON_DOC = EXCEL_RIBBON
       : { ...g, items: g.items.map((i) => (i.t === "통합 문서 통계" ? { ...i, t: "단어 개수" } : i)) }) }))
   .filter((t) => t.groups.length);
 
-const PPT_PROTECT = { name: "보호", items: [
-  { k: "big", i: "🔒", t: "프레젠테이션 보호", act: "protectDoc" },
-] };
-
-/* PPT 고유 — 전환 · 애니메이션 · 슬라이드 쇼 */
-const PPT_ONLY = [
-  {
-    tab: "전환",
-    groups: [
-      { name: "이 슬라이드로 전환", items: [
-        { k: "big", i: "⊘", t: "없음", act: "trNone" },
-        { k: "big", i: "▭", t: "밀어내기", act: "trPush" },
-        { k: "big", i: "◐", t: "닦아내기", act: "trWipe" },
-        { k: "big", i: "✦", t: "나타내기", act: "trFade" },
-        { k: "big", i: "⬈", t: "날아오기", act: "trFly" },
-        { k: "big", i: "⟳", t: "실선 무늬", act: "trWheel" },
-        { k: "big", i: "⬛", t: "모핑", act: "trMorph" },
-      ] },
-      { name: "타이밍", items: [
-        { k: "wide", i: "🔊", t: "소리", act: "trSound" },
-        { k: "br" },
-        { k: "wide", i: "⏱", t: "기간", act: "trDuration" },
-        { k: "br" },
-        { k: "wide", i: "📄", t: "모두 적용", act: "trAll" },
-        { k: "br" },
-        { k: "wide", i: "🖱", t: "클릭할 때", act: "trOnClick" },
-        { k: "br" },
-        { k: "wide", i: "⏲", t: "다음 시간 후", act: "trAfter" },
-      ] },
-    ],
-  },
-  {
-    tab: "애니메이션",
-    groups: [
-      { name: "미리 보기", items: [
-        { k: "big", i: "▶", t: "미리 보기", act: "animPreview" },
-      ] },
-      { name: "애니메이션", items: [
-        { k: "big", i: "⊘", t: "없음", act: "animNone" },
-        { k: "big", i: "✦", t: "나타내기", act: "animAppear" },
-        { k: "big", i: "◐", t: "흐리게", act: "animFade" },
-        { k: "big", i: "⬈", t: "날아오기", act: "animFly" },
-        { k: "big", i: "⤢", t: "확대/축소", act: "animZoom" },
-        { k: "big", i: "⟳", t: "회전", act: "animSpin" },
-        { k: "wide", i: "⚙", t: "효과 옵션", act: "animOption" },
-      ] },
-      { name: "고급 애니메이션", items: [
-        { k: "big", i: "➕", t: "애니메이션 추가", act: "animAdd" },
-        { k: "wide", i: "📋", t: "애니메이션 창", act: "animPane" },
-        { k: "br" },
-        { k: "wide", i: "🖌", t: "애니메이션 복사", act: "animPainter" },
-        { k: "br" },
-        { k: "wide", i: "🖱", t: "트리거", act: "animTrigger" },
-      ] },
-      { name: "타이밍", items: [
-        { k: "wide", i: "▶", t: "시작", act: "animStart" },
-        { k: "br" },
-        { k: "wide", i: "⏱", t: "재생 시간", act: "animDuration" },
-        { k: "br" },
-        { k: "wide", i: "⏳", t: "지연", act: "animDelay" },
-        { k: "br" },
-        { k: "wide", i: "⇡", t: "앞으로 이동", act: "animUp" },
-        { k: "br" },
-        { k: "wide", i: "⇣", t: "뒤로 이동", act: "animDown" },
-      ] },
-    ],
-  },
-  {
-    tab: "슬라이드 쇼",
-    groups: [
-      { name: "슬라이드 쇼 시작", items: [
-        { k: "big", i: "▶", t: "처음부터", act: "showStart" },
-        { k: "big", i: "▷", t: "현재 슬라이드부터", act: "showHere" },
-        { k: "wide", i: "🎥", t: "슬라이드 쇼 재구성", act: "showCustom" },
-      ] },
-      { name: "설정", items: [
-        { k: "big", i: "⚙", t: "슬라이드 쇼 설정", act: "showSetup" },
-        { k: "wide", i: "🙈", t: "슬라이드 숨기기", act: "showHide" },
-        { k: "br" },
-        { k: "wide", i: "⏱", t: "예행 연습", act: "showRehearse" },
-        { k: "br" },
-        { k: "wide", i: "⏺", t: "슬라이드 쇼 녹화", act: "showRecord" },
-        { k: "br" },
-        { k: "wide", i: "🔊", t: "설명 재생", act: "showNarration" },
-      ] },
-      { name: "모니터", items: [
-        { k: "wide", i: "🖥", t: "모니터", act: "showMonitor" },
-        { k: "br" },
-        { k: "wide", i: "👤", t: "발표자 보기 사용", act: "showPresenter" },
-      ] },
-    ],
-  },
-];
-
-const put = (list, after, tabs) => {
-  const out = [...list];
-  const i = out.findIndex((t) => t.tab === after);
-  out.splice(i < 0 ? out.length : i + 1, 0, ...tabs);
-  return out;
-};
-
-/* 워드 리본은 여기 없다 — wordRibbon.js 에 따로 있다.
-   예전에는 이 파일에서 엑셀 리본을 깎아 만들었는데, 그 바람에 워드에
-   「병합하고 가운데 맞춤」·「자동 합계」가 들어가고 「단락」·「스타일」 묶음이 빠졌다. */
-
-/** PPT — 공통 + 전환 · 애니메이션 · 슬라이드 쇼 */
-export const PPT_RIBBON = put(COMMON_DOC, "페이지 레이아웃", PPT_ONLY)
-  .map((t) => (t.tab === "검토" ? { ...t, groups: [...t.groups, PPT_PROTECT] } : t));
 
 /** 글자만 있는 문서는 공통 리본 */
 export const DOC_RIBBON = COMMON_DOC;
@@ -473,6 +412,11 @@ export const DOC_RIBBON = COMMON_DOC;
  * 「테두리」는 엑셀 메뉴 차례 그대로 — 미리 만든 테두리 13가지, 구분선, 그리기 계열.
  */
 export const MENUS = {
+  /* 삽입 › 텍스트 › 텍스트 상자 — 실제 엑셀의 펼침 항목 */
+  textBox: [
+    { i: "▭", t: "가로 텍스트 상자 그리기", act: "textBoxDraw" },
+    { i: "▯", t: "세로 텍스트 상자 그리기", act: "textBoxDrawV" },
+  ],
   /* 보기 › 창 › 틀 고정 — Microsoft 지원 문서로 확인 */
   freeze: [
     { i: "❄", t: "틀 고정", act: "freeze" },

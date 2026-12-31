@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { calcCell, refAt, FN_NAMES } from "./formula";
 import { hanjaOf, SIZE as HANJA_SIZE } from "./hanja";
 import { checkCells } from "./spell";
@@ -6,12 +6,13 @@ import { FindDlg, FormatDlg, SymbolDlg, LinkDlg, SheetDlg, AskDlg } from "./XlDi
 import { api } from "../api";
 import { iconOf } from "./ribbonIcons";
 import { Ribbon, Group, B, Pick, Colors, realColor, MenuList, PaletteBody } from "./Ribbon";
-import { EXCEL_RIBBON, DOC_RIBBON, PPT_RIBBON, MENUS as BASE_MENUS, SHAPE_TAB, TABLE_TAB } from "./excelRibbon";
+import { EXCEL_RIBBON, DOC_RIBBON, MENUS as BASE_MENUS, SHAPE_TAB, TABLE_TAB } from "./excelRibbon";
+import { PPT_RIBBON, PPT_MENUS, TRANSITIONS, ANIMATIONS } from "./pptRibbon";
 import { WORD_RIBBON, WORD_MENUS, WORD_TABLE_DESIGN, WORD_TABLE_LAYOUT } from "./wordRibbon";
 import { runsToHtml, htmlToRuns, runsText, HL_TO_HEX } from "./wordRuns";
 
 /* 펼침 메뉴는 한 자루에 모아 쓴다. 워드 메뉴는 워드 리본에만 걸려 있어 섞여도 안 보인다 */
-const MENUS = { ...BASE_MENUS, ...WORD_MENUS };
+const MENUS = { ...BASE_MENUS, ...WORD_MENUS, ...PPT_MENUS };
 
 /**
  * 오피스 편집기.
@@ -744,6 +745,13 @@ function ShapeLayer({ shapes, setShapes, sel, setSel, pending, onDraw, editing, 
   );
 }
 
+/** 간단한 아이콘 하나를 data URL 로. 그림으로 넣으므로 파일에도 담긴다 */
+function svgIcon(d, fill, stroke, width) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">` +
+    `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+}
+
 export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   const [doc, setDoc] = useState(null);
   const [part, setPart] = useState(0);
@@ -763,6 +771,10 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   const [tab, setTab] = useState("홈");
   const [zoom, setZoom] = useState(100);
   const [showGrid, setShowGrid] = useState(true);
+  const [gridPrint, setGridPrint] = useState(false);     // 눈금선을 인쇄할까
+  const [headPrint, setHeadPrint] = useState(false);     // 행 번호·열 이름을 인쇄할까
+  const [pageFit, setPageFit] = useState({ w: 0, h: 0, scale: 100 });  // 크기 조정
+  const [sheetBgUrl, setSheetBgUrl] = useState(null);    // 시트 배경 그림(화면에만)
   const [showHead, setShowHead] = useState(true);
   const [showBar, setShowBar] = useState(true);
   const [showFx, setShowFx] = useState(false);     // 값 대신 수식 보기
@@ -814,7 +826,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   const [track, setTrack] = useState({ on: false, show: true, list: [] });
   const [show, setShow] = useState({ on: false, seq: [], hidden: [], trMs: 700, animMs: 500, delayMs: 0, auto: 0, presenter: false });
   const [sourceList, setSourceList] = useState([]);
-  const [copiedAnim] = useState(null);
+  const [copiedAnim, setCopiedAnim] = useState(null);   // 담아 둔 움직임 {kind, at}
   const [bdPen, setBdPen] = useState({ color: "#1f2430", style: "1" });
   const [bdMode, setBdMode] = useState(false);     // 테두리 그리기(연필) 켜짐
   const [tables, setTables] = useState([]);        // 만든 표들
@@ -829,8 +841,76 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   const [holdH, setHoldH] = useState(0);         // 다른 파일로 바꾸는 동안 지킬 높이
   const say = (t, isBad) => { setMsg(t); setBad(!!isBad); };
 
+  /** 전환 지시 한 줄 — 효과와 함께 걸리는 시간·넘기는 방식까지 싫는다 */
+  const transOp = (si, how, st) => ({ sheet: si, op: "setTrans", row: 0, col: 0, rows: 0, cols: 0,
+    text: how || "", num: st.trMs || 700, flag: !(st.auto > 0),
+    x: st.auto > 0 ? st.auto / 1000 : null,
+    y: TDIR_NO[(st.trFromBy || {})[si] || "l"] || 1, w: null, h: null });
+
+  /** 이미 전환이 걸린 슬라이드만 시간·넘기는 방식을 다시 적는다 */
+  const keepTrans = (st) => {
+    const by = st.trBy || {};
+    const want = Object.keys(by).filter((k) => by[k]).map(Number);
+    if (!want.length) return;
+    setOps((list) => [...list.filter((o) => !(o.op === "setTrans" && want.includes(o.sheet))),
+      ...want.map((i) => transOp(i, by[i], st))]);
+  };
+
+  /* 전환이 어느 쪽에서 들어오는가 — 파일에는 글자 한 자로 적힌다 */
+  /** 글상자 움직임을 저장 지시로 남긴다 — 자리 이름은 「s:슬라이드:도형」.
+   *  효과 이름만이 아니라 시작·재생 시간·지연까지 「효과;시작;ms;ms」 로 함께 보낸다 */
+  const keepAnim = (spot, how, when) => {
+    const k = String(spot || "").split(":");
+    if (k.length !== 3 || k[0] !== "s") return;
+    const si = Number(k[1]), shapeAt = Number(k[2]);
+    if (!Number.isFinite(si) || !Number.isFinite(shapeAt)) return;
+    const t = when || animTime[spot] || {};
+    const body = how
+      ? [how, t.s || "click", t.ms == null ? 500 : t.ms, t.d || 0, t.f || "bottom"].join(";") : "";
+    setOps((list) => [...list.filter((o) => !(o.op === "setAnim" && o.sheet === si && o.row === shapeAt)),
+      { sheet: si, op: "setAnim", row: shapeAt, col: 0, rows: 0, cols: 0, text: body, num: null, flag: null }]);
+  };
+
+  /** 고른 글상자의 시간 한 가지를 바꾸고 저장 지시도 다시 적는다 */
+  const timeOf = (spot) => ({ s: "click", ms: 500, d: 0, f: "bottom", ...(animTime[spot] || {}) });
+  const putAnimTime = (spot, patch) => {
+    if (!spot) return null;
+    const now = { ...timeOf(spot), ...patch };
+    setAnimTime((q) => ({ ...q, [spot]: now }));
+    return now;
+  };
+
+  /** 파일에 적힌 화면 전환·글상자 움직임을 화면 상태로 되살린다 — 안 그러면 열 때마다 사라진다 */
+  const pickUpTrans = (d) => {
+    const n = {}, m = {};
+    const b = {}, tm = {}, hid = [], tf = {};
+    let tMs = 700, tAuto = 0;
+    (d?.parts || []).forEach((q, i) => {
+      if (q && q.bg) b[i] = q.bg;
+      if (q && q.visibility === "HIDDEN") hid.push(i);
+      if (q && q.trans) {
+        /* 「이름|걸리는 시간ms|몇 초 뒤」로 온다 */
+        const bit = String(q.trans).split("|");
+        n[i] = bit[0];
+        if (bit.length > 1) { tMs = Number(bit[1]) || tMs; tAuto = Number(bit[2]) || 0; }
+        if (bit.length > 3 && bit[3]) tf[i] = bit[3];
+      }
+      if (q && q.anims) for (const one of String(q.anims).split("|")) {
+        const eq = one.indexOf("=");
+        if (eq <= 0) continue;
+        const spot = "s:" + i + ":" + one.slice(0, eq);
+        /* 「효과;시작;재생 시간ms;지연ms」 — 예전 파일은 효과 이름만 있다 */
+        const bit = one.slice(eq + 1).split(";");
+        m[spot] = bit[0];
+        tm[spot] = { s: bit[1] || "click", ms: bit.length > 2 ? Number(bit[2]) || 500 : 500,
+          d: bit.length > 3 ? Number(bit[3]) || 0 : 0, f: bit.length > 4 ? bit[4] : "bottom" };
+      }
+    });
+    setShow((x) => ({ ...x, trBy: n, animBy: m, trMs: tMs, auto: tAuto * 1000, hidden: hid, trFromBy: tf }));
+    setBgBy(b); setAnimTime(tm);
+  };
   const load = useCallback(() => {
-    api.get(`/api/doc/${id}/edit`).then((d) => { setDoc(d); setTheme(d.theme || null); })
+    api.get(`/api/doc/${id}/edit`).then((d) => { setDoc(d); setTheme(d.theme || null); pickUpTrans(d); })
       .catch((e) => say(e.message, true));
   }, [id]);
   useEffect(() => {
@@ -843,6 +923,8 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
 
   const p = doc?.parts?.[part];
   useEffect(() => {
+    /* 숨긴 시트는 엑셀에서만 못 연다 — 파워포인트는 숨긴 장도 고쳐 쓸 수 있다 */
+    if (doc?.parts?.[part]?.kind === "slide") return;
     if (doc?.parts?.[part]?.visibility === "HIDDEN" || doc?.parts?.[part]?.visibility === "VERY_HIDDEN") {
       const visible = doc.parts.findIndex((sheet) => !sheet.visibility || sheet.visibility === "VISIBLE");
       if (visible >= 0) setPart(visible);
@@ -1155,8 +1237,27 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   };
 
   /* ── 되돌리기 밑천 ── */
+  /*
+   * 워드는 지금 적힌 글자가 edits 가 아니라 화면(DOM)에 있다.
+   * 그래서 edits 만 담아 두면 Ctrl+Z 를 눌러도 글자가 그대로 남는다 —
+   * 되돌린 척만 하고, 저장하면 되돌리기 전 글자가 그대로 들어간다.
+   */
+  const snapParas = () => {
+    if (doc?.type !== "word") return null;
+    const m = {};
+    for (const [a, el] of Object.entries(paraRefs.current)) if (el) m[a] = el.innerHTML;
+    return m;
+  };
+  const restoreParas = (m) => {
+    if (!m) return;
+    for (const [a, html] of Object.entries(m)) {
+      const el = paraRefs.current[a];
+      if (el && el.innerHTML !== html) { el.innerHTML = html; touchPara(a); }
+    }
+    setWordDirty((x) => x + 1);
+  };
   const snap = () => {
-    past.current.push({ edits: { ...edits }, styles: { ...styles }, ops: [...ops] });
+    past.current.push({ edits: { ...edits }, styles: { ...styles }, ops: [...ops], paras: snapParas() });
     if (past.current.length > 60) past.current.shift();
     future.current = [];
   };
@@ -1164,15 +1265,17 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     typing.current = null;
     const prev = past.current.pop();
     if (!prev) { say("되돌릴 것이 없습니다."); return; }
-    future.current.push({ edits, styles, ops });
+    future.current.push({ edits, styles, ops, paras: snapParas() });
     setEdits(prev.edits); setStyles(prev.styles); setOps(prev.ops);
+    restoreParas(prev.paras);
     say("되돌렸습니다.");
   };
   const redo = () => {
     const next = future.current.pop();
     if (!next) { say("다시 할 것이 없습니다."); return; }
-    past.current.push({ edits, styles, ops });
+    past.current.push({ edits, styles, ops, paras: snapParas() });
     setEdits(next.edits); setStyles(next.styles); setOps(next.ops);
+    restoreParas(next.paras);
     say("다시 했습니다.");
   };
 
@@ -1286,6 +1389,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
         : (HL_TO_HEX[patch.highlight] || patch.highlight)));
     }
     if (patch.spacing !== undefined) css.push("letter-spacing:" + patch.spacing + "pt");
+    if (patch.charBorder !== undefined) css.push("border:" + (patch.charBorder ? "1px solid currentColor" : "none"));
+    if (patch.charShade !== undefined) {
+      css.push(patch.charShade && patch.charShade !== "none"
+        ? "box-shadow:inset 0 0 0 999px " + patch.charShade : "box-shadow:none");
+    }
     if (patch.vertAlign === "sup") css.push("vertical-align:super;font-size:smaller");
     else if (patch.vertAlign === "sub") css.push("vertical-align:sub;font-size:smaller");
     if (patch.strike !== undefined) css.push("text-decoration:" + (patch.strike ? "line-through" : "none"));
@@ -2665,8 +2773,18 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     setAt(n); say("고친 곳으로 갑니다.");
   };
   const setMove = (what, how) => {
-    setShow((x) => ({ ...x, [what]: how, [what + "At"]: part }));
-    say(how ? (what === "tr" ? "전환" : "움직임") + "을 걸었습니다." : "없앴습니다.");
+    if (what === "tr") {
+      setShow((x) => ({ ...x, tr: how, trBy: { ...(x.trBy || {}), [part]: how } }));
+      /* 전환은 저장해야 파워포인트에서도 넘어간다 — 같은 장에 걸린 앞 지시는 지운다 */
+      setOps((list) => [...list.filter((o) => !(o.op === "setTrans" && o.sheet === part)),
+        transOp(part, how, show)]);
+      say(how ? (part + 1) + "번 슬라이드에 전환을 걸었습니다." : (part + 1) + "번 전환을 없앴습니다.");
+      return;
+    }
+    if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+    setShow((x) => ({ ...x, anim: how, animBy: { ...(x.animBy || {}), [at]: how } }));
+    keepAnim(at, how);
+    say(how ? "이 글상자에 움직임을 걸었습니다." : "움직임을 없앴습니다.");
   };
   const hopSeq = (d) => {
     const seq = show.seq || [];
@@ -3064,7 +3182,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   /** 시트 이름이 바뀌면 그 시트를 가리키던 수식의 이름도 바꾼다 */
   const renameInFormulas = (oldName, newName) => {
     if (!oldName || oldName === newName) return 0;
-    const esc = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\  const selectSheet = (i) => { setPart(i); setAt(null); setTo(null); };");
+    const esc = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp("(^|[^A-Za-z0-9_])(?:'" + esc + "'|" + esc + ")(?=!)", "g");
     const quoted = /[\s'!]/.test(newName) ? "'" + newName.replace(/'/g, "''") + "'" : newName;
     let n = 0;
@@ -3092,6 +3210,1025 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     return n;
   };
   const selectSheet = (i) => { setPart(i); setAt(null); setTo(null); };
+
+  /* ──────────────────────────────────────────────────────────────
+   * PPT — 슬라이드 다루기
+   *
+   * 자리 이름은 "s:<슬라이드>:<도형>" 이다. 슬라이드를 넣고 빼면 그 번호가
+   * 통째로 밀리므로, 아직 저장하지 않은 글자·꾸밈의 열쇠도 같이 옮겨야 한다.
+   * 안 그러면 1번을 지운 뒤 2번에 쓰던 글이 엉뚱한 슬라이드에 가서 붙는다.
+   * 서버는 ops 를 먼저 적용하고 그 뒤에 글자를 넣으므로, 화면의 번호와
+   * 서버가 보는 번호가 늘 같아야 한다.
+   * ────────────────────────────────────────────────────────────── */
+
+  /** 열쇠를 다시 매긴다. map 이 null 을 주면 그 열쇠는 버린다.
+   *  noteMap 은 발표자 노트("n:슬라이드")용 — 안 주면 노트는 그대로 둔다
+   *  (글상자 하나를 지울 때는 노트가 움직이면 안 된다). */
+  const rekeySlides = (map, noteMap) => {
+    const fix = (old) => {
+      const n = {};
+      for (const [k, v] of Object.entries(old)) {
+        /* 발표자 노트("n:슬라이드")도 슬라이드를 따라 밀려야 한다 —
+           안 그러면 앞 장을 지웠을 때 노트가 엉뚱한 장에 가서 붙는다 */
+        const nm = /^n:(\d+)$/.exec(k);
+        if (nm) {
+          if (!noteMap) { n[k] = v; continue; }
+          const got2 = noteMap(Number(nm[1]));
+          if (got2 !== null && got2 !== undefined) n["n:" + got2] = v;
+          continue;
+        }
+        const m = /^s:(\d+):(\d+)$/.exec(k);
+        if (!m) { n[k] = v; continue; }
+        const got = map(Number(m[1]), Number(m[2]));
+        if (!got) continue;
+        n["s:" + got[0] + ":" + got[1]] = v;
+      }
+      return n;
+    };
+    setEdits(fix); setStyles(fix);
+  };
+
+  /** 레이아웃마다 처음에 놓이는 글상자 — 서버가 POI 로 만드는 것과 차례를 맞췄다 */
+  const SLIDE_LAYOUTS = {
+    title: { t: "제목 슬라이드", boxes: [
+      { x: 8, y: 32, w: 84, h: 20, text: "제목을 입력하십시오", size: 40, align: "center", bold: true },
+      { x: 14, y: 56, w: 72, h: 12, text: "부제목을 입력하십시오", size: 20, align: "center" }] },
+    titleBody: { t: "제목 및 내용", boxes: [
+      { x: 6, y: 6, w: 88, h: 14, text: "제목을 입력하십시오", size: 32, bold: true },
+      { x: 6, y: 24, w: 88, h: 64, text: "내용을 입력하십시오", size: 18 }] },
+    section: { t: "구역 머리글", boxes: [
+      { x: 8, y: 40, w: 84, h: 16, text: "구역 이름", size: 36, bold: true },
+      { x: 8, y: 58, w: 84, h: 10, text: "설명", size: 16 }] },
+    twoContent: { t: "콘텐츠 2개", boxes: [
+      { x: 6, y: 6, w: 88, h: 14, text: "제목을 입력하십시오", size: 32, bold: true },
+      { x: 6, y: 24, w: 43, h: 64, text: "왼쪽 내용", size: 18 },
+      { x: 51, y: 24, w: 43, h: 64, text: "오른쪽 내용", size: 18 }] },
+    titleOnly: { t: "제목만", boxes: [
+      { x: 6, y: 6, w: 88, h: 14, text: "제목을 입력하십시오", size: 32, bold: true }] },
+    blank: { t: "빈 화면", boxes: [] },
+  };
+
+  /** 슬라이드 하나를 화면 모형으로 만든다 */
+  const makeSlide = (si, layout) => {
+    const lay = SLIDE_LAYOUTS[layout] || SLIDE_LAYOUTS.titleBody;
+    return {
+      name: si + 1 + "번 슬라이드", kind: "slide", rows: lay.boxes.length, cols: 1,
+      colWidths: [], outline: [], objs: [], sparks: [], rowHeights: [], conds: [], tables: [], pane: null,
+      cells: lay.boxes.map((b, i) => ({
+        at: "s:" + si + ":" + i, text: "", shape: "text", rowSpan: 1, colSpan: 1,
+        box: { x: b.x, y: b.y, w: b.w, h: b.h },
+        style: { size: b.size, bold: b.bold || undefined, align: b.align || undefined },
+      })),
+    };
+  };
+
+  /** 슬라이드 번호를 1번부터 다시 붙인다 — 이름과 자리 이름 둘 다 */
+  const renumber = (parts) => parts.map((q, si) => ({
+    ...q, name: si + 1 + "번 슬라이드",
+    cells: (q.cells || []).map((c, i) => ({ ...c, at: "s:" + si + ":" + i })),
+  }));
+
+  /** 새 슬라이드 — 지금 것 바로 뒤에 넣는다.
+   *  글상자는 서버의 배치에 기대지 않고 우리가 하나씩 만들어 보낸다.
+   *  파일마다 배치가 자리표시자를 몇 개 주느냐가 달라서, 기대면 번호가 어긋난다. */
+  const slideAdd = (layout = "titleBody") => {
+    if (doc?.type !== "slides") return;
+    snap();
+    const spot = part + 1;
+    const lay = SLIDE_LAYOUTS[layout] || SLIDE_LAYOUTS.titleBody;
+    const made = makeSlide(spot, layout);
+    setDoc((d) => ({ ...d, parts: renumber([...d.parts.slice(0, spot), made, ...d.parts.slice(spot)]) }));
+    setOps((o) => [...o,
+      { sheet: spot, op: "addSlide", row: -1, col: 0, rows: 1, cols: 1, text: layout, num: null, flag: null },
+      ...lay.boxes.map((b) => ({ sheet: spot, op: "addBox", row: -1, col: 0, rows: 1, cols: 1,
+        text: "", num: null, flag: null, x: b.x, y: b.y, w: b.w, h: b.h }))]);
+    rekeySlides((si, i) => [si >= spot ? si + 1 : si, i], (si) => (si >= spot ? si + 1 : si));
+    /* 글자 크기·굵기·맞춤도 저장되게 꾸밈 쪽에 미리 적어 둔다 */
+    setStyles((q) => { const n = { ...q };
+      lay.boxes.forEach((b, i) => { n["s:" + spot + ":" + i] = {
+        ...(b.size ? { size: b.size } : {}), ...(b.bold ? { bold: true } : {}), ...(b.align ? { align: b.align } : {}) }; });
+      return n; });
+    setPart(spot); setAt(null); setTo(null);
+    say(lay.t + " 슬라이드를 " + (spot + 1) + "번에 넣었습니다.");
+  };
+
+  /** 레이아웃 바꾸기 — 있는 글상자를 그 배치 자리로 옮기고, 모자라면 더 넣는다.
+   *  PPT 와 같이 적힌 글은 지우지 않는다. */
+  const relayout = (layout) => {
+    if (doc?.type !== "slides") return;
+    const lay = SLIDE_LAYOUTS[layout] || SLIDE_LAYOUTS.titleBody;
+    const si = part;
+    const had = doc.parts[si].cells || [];
+    const texts = had.filter((c) => (c.shape || "text") === "text");
+    const only = (b) => ({ x: b.x, y: b.y, w: b.w, h: b.h });
+    texts.forEach((c, i) => { if (lay.boxes[i]) boxMoved(c.at, only(lay.boxes[i])); });
+    for (let i = texts.length; i < lay.boxes.length; i++) boxAdd(only(lay.boxes[i]));
+    say(lay.t + " 배치로 바꿨습니다.");
+  };
+
+  /** 슬라이드 복제 */
+  const slideDup = () => {
+    if (doc?.type !== "slides") return;
+    snap();
+    const src = doc.parts[part];
+    const spot = part + 1;
+    const copy = { ...src, cells: (src.cells || []).map((c) => ({ ...c })) };
+    setDoc((d) => ({ ...d, parts: renumber([...d.parts.slice(0, spot), copy, ...d.parts.slice(spot)]) }));
+    setOps((o) => [...o, { sheet: part, op: "dupSlide", row: -1, col: 0, rows: 1, cols: 1, text: null, num: null, flag: null }]);
+    /* 복제본은 원본의 미저장 글자도 그대로 물려받는다 */
+    const copied = {};
+    const grab = (old) => { for (const [k, v] of Object.entries(old)) {
+      const m = /^s:(\d+):(\d+)$/.exec(k);
+      if (m && Number(m[1]) === part) copied[k] = v;
+    } return old; };
+    setEdits(grab); setStyles(grab);
+    rekeySlides((si, i) => [si >= spot ? si + 1 : si, i], (si) => (si >= spot ? si + 1 : si));
+    setEdits((e) => { const n = { ...e }; for (const [k, v] of Object.entries(copied)) {
+      const m = /^s:(\d+):(\d+)$/.exec(k); n["s:" + spot + ":" + m[2]] = v; } return n; });
+    setPart(spot); setAt(null); setTo(null);
+    say((part + 1) + "번 슬라이드를 " + (spot + 1) + "번으로 복제했습니다.");
+  };
+
+  /** 슬라이드 삭제 — 마지막 한 장은 지울 수 없다(PPT 와 같다) */
+  const slideDel = () => {
+    if (doc?.type !== "slides") return;
+    if (doc.parts.length <= 1) { say("슬라이드가 하나뿐이라 지울 수 없습니다.", true); return; }
+    snap();
+    const gone = part;
+    setDoc((d) => ({ ...d, parts: renumber(d.parts.filter((_, i) => i !== gone)) }));
+    setOps((o) => [...o, { sheet: gone, op: "delSlide", row: -1, col: 0, rows: 1, cols: 1, text: null, num: null, flag: null }]);
+    rekeySlides((si, i) => (si === gone ? null : [si > gone ? si - 1 : si, i]),
+      (si) => (si === gone ? null : si > gone ? si - 1 : si));
+    setPart(Math.max(0, gone - 1)); setAt(null); setTo(null);
+    say((gone + 1) + "번 슬라이드를 지웠습니다.");
+  };
+
+  /** 글이 아니라 상자 자체를 고른 상태(테두리를 눌렀을 때) */
+  const [boxPicked, setBoxPicked] = useState(null);
+  useEffect(() => {
+    if (!boxPicked) return;
+    const on = (e) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;   /* 글을 고치는 중이면 글자를 지운다 */
+      e.preventDefault();
+      boxDel();
+      setBoxPicked(null);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [boxPicked, at]);                                    // eslint-disable-line react-hooks/exhaustive-deps
+  /* 다른 데를 고르면 상자 고르기는 풀린다 */
+  useEffect(() => { setBoxPicked((q) => (q && q === at ? q : null)); }, [at]);
+
+  /** 끌어서 옮기는 중인 슬라이드 번호 */
+  const [filmDrag, setFilmDrag] = useState(null);
+  /** 미리보기에서 놓았다 — from 을 to 자리로 */
+  const filmDrop = (to2) => {
+    const from = filmDrag;
+    setFilmDrag(null);
+    if (from === null || to2 === from) return;
+    slideMoveTo(from, to2);
+  };
+
+  /** 슬라이드 순서 — d 가 -1 이면 앞으로, 1 이면 뒤로 */
+  const slideMove = (d) => {
+    if (doc?.type !== "slides") return;
+    const to2 = part + d;
+    if (to2 < 0 || to2 >= doc.parts.length) { say("더 옮길 자리가 없습니다.", true); return; }
+    slideMoveTo(part, to2);
+  };
+
+  /** 슬라이드 하나를 다른 자리로 */
+  const slideMoveTo = (from, to2) => {
+    if (doc?.type !== "slides") return;
+    if (from === to2 || to2 < 0 || to2 >= doc.parts.length) return;
+    const d = to2 > from ? 1 : -1;
+    snap();
+    setDoc((q) => { const list = [...q.parts]; const [one] = list.splice(from, 1); list.splice(to2, 0, one);
+      return { ...q, parts: renumber(list) }; });
+    setOps((o) => [...o, { sheet: from, op: "moveSlide", row: to2, col: 0, rows: 1, cols: 1, text: null, num: null, flag: null }]);
+    const moved = (si) => {
+      if (si === from) return to2;
+      if (d < 0 && si >= to2 && si < from) return si + 1;
+      if (d > 0 && si > from && si <= to2) return si - 1;
+      return si;
+    };
+    rekeySlides((si, i) => [moved(si), i], moved);
+    setPart(to2); setAt(null); setTo(null);
+    say("슬라이드를 " + (to2 + 1) + "번으로 옮겼습니다.");
+  };
+
+  /** 짧은 소리 하나 — 전환할 때 쓴다. 소리 파일을 들고 다니지 않아도 된다 */
+  const beep = (kind) => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.connect(g); g.connect(ac.destination);
+      const now = ac.currentTime;
+      if (kind === "chime") { o.type = "sine"; o.frequency.setValueAtTime(880, now);
+        o.frequency.exponentialRampToValueAtTime(1320, now + 0.18); }
+      else if (kind === "whoosh") { o.type = "sawtooth"; o.frequency.setValueAtTime(1200, now);
+        o.frequency.exponentialRampToValueAtTime(220, now + 0.22); }
+      else { o.type = "square"; o.frequency.setValueAtTime(1500, now); }
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+      o.start(now); o.stop(now + 0.26);
+      setTimeout(() => ac.close().catch(() => {}), 500);
+    } catch { /* 소리를 못 내는 자리도 있다 — 그래도 넘어가는 데는 지장이 없다 */ }
+  };
+
+  /** 슬라이드마다 녹음해 둔 설명 — 저장되지는 않고 이 창에서만 산다 */
+  const [narration, setNarration] = useState({});
+  const recorder = useRef(null);
+
+  /** 설명 녹음 시작·끝 */
+  const recordToggle = async () => {
+    if (recorder.current) {
+      recorder.current.stop();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      say("이 브라우저는 녹음을 못 합니다.", true); return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      const bits = [];
+      const si = part;
+      mr.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        recorder.current = null;
+        if (!bits.length) { say("녹음된 소리가 없습니다.", true); return; }
+        const url = URL.createObjectURL(new Blob(bits, { type: mr.mimeType || "audio/webm" }));
+        setNarration((q) => ({ ...q, [si]: url }));
+        say((si + 1) + "번 슬라이드 설명을 녹음했습니다 — 「설명 재생」으로 들어 보십시오.");
+      };
+      recorder.current = mr;
+      mr.start();
+      say((si + 1) + "번 슬라이드 설명을 녹음합니다 — 다시 누르면 멈춥니다.");
+    } catch {
+      say("마이크를 쓸 수 없습니다 — 브라우저에서 마이크를 막았는지 보십시오.", true);
+    }
+  };
+
+  /** 녹음해 둔 설명 듣기 */
+  const narrationPlay = () => {
+    const url = narration[part];
+    if (!url) { say("이 슬라이드에는 녹음해 둔 설명이 없습니다 — 먼저 「슬라이드 쇼 녹화」로 녹음하십시오.", true); return; }
+    new Audio(url).play().catch(() => say("소리를 낼 수 없습니다.", true));
+    say((part + 1) + "번 슬라이드 설명을 들려 줍니다.");
+  };
+
+  /* ── PPT 나머지 기능이 쓰는 것들 ── */
+  const [sections, setSections] = useState({});     // 슬라이드 번호 → 구역 이름
+  const [sectionShut, setSectionShut] = useState(false);
+  const [slideMemos, setSlideMemos] = useState({}); // 슬라이드 번호 → 메모 목록
+  const [memoAt, setMemoAt] = useState(0);
+  const [gridOn, setGridOn] = useState(false);      // 눈금선
+  const [guideOn, setGuideOn] = useState(false);    // 안내선(판 가운데 선)
+  const [gridStep, setGridStep] = useState(5);      // 눈금 간격(%)
+  const [colorMode, setColorMode] = useState("컬러");
+  const [pptView, setPptView] = useState("기본");   // 기본 · 개요 · 여러 슬라이드 · 읽기용
+  const [cameoOn, setCameoOn] = useState(false);
+  const cameoRef = useRef(null);
+  const [mediaCtlOn, setMediaCtlOn] = useState(true);
+  const [useTimingsOn, setUseTimingsOn] = useState(true);
+  const [clicks, setClicks] = useState({});         // 글상자 → 눌렀을 때 갈 슬라이드
+
+  /** 아이콘 — 그림으로 넣으므로 파일에도 담긴다 */
+  const ICONS = {
+    check: { t: "체크", svg: svgIcon("M14 34 L26 46 L50 18", "none", "#1B4EA8", 6) },
+    star: { t: "별", svg: svgIcon("M32 6 L39 25 L59 25 L43 37 L49 56 L32 44 L15 56 L21 37 L5 25 L25 25 Z", "#F2B134", "none", 0) },
+    arrow: { t: "화살표", svg: svgIcon("M8 32 L46 32 M34 20 L46 32 L34 44", "none", "#1B4EA8", 6) },
+    person: { t: "사람", svg: svgIcon("M32 10 a9 9 0 1 1 0 18 a9 9 0 1 1 0 -18 M12 56 a20 20 0 0 1 40 0 Z", "#1B4EA8", "none", 0) },
+    warn: { t: "주의", svg: svgIcon("M32 8 L58 54 L6 54 Z M32 24 L32 40 M32 46 L32 48", "#F2B134", "#9A6400", 3) },
+  };
+  /* 슬라이드별 바탕색 — 파워포인트처럼 장마다 따로 가진다 */
+  const [bgBy, setBgBy] = useState({});
+  /* 글상자별 움직임 시간 — {자리: {s:시작, ms:재생 시간, d:지연}} */
+  const [animTime, setAnimTime] = useState({});
+  /* 방향 글자 ↔ 저장 번호 — 왼쪽에서 1 · 오른쪽 2 · 위 3 · 아래 4 */
+  const TDIR_NO = { l: 1, r: 2, u: 3, d: 4 };
+  const TDIR_CH = { 1: "l", 2: "r", 3: "u", 4: "d" };
+  /* 전환이 출발하는 자리 — 왼쪽에서 들어오면 왼쪽 밖에서 출발한다 */
+  const TFROM_CSS = {
+    l: { "--oe-tx": "-100%", "--oe-ty": "0" },
+    r: { "--oe-tx": "100%", "--oe-ty": "0" },
+    u: { "--oe-tx": "0", "--oe-ty": "-100%" },
+    d: { "--oe-tx": "0", "--oe-ty": "100%" },
+  };
+  const [trSpin, setTrSpin] = useState(0);
+  const [drawBox, setDrawBox] = useState(false);
+  const albumRef = useRef(null);
+  const audioRef = useRef(null);
+  const videoRef = useRef(null);
+  /** 비슷한 말 — 작은 사전 하나. 바깥 서비스에 안 붙인다 */
+  const THESAURUS = {
+    계획: ["기획", "구상", "방안"], 문제: ["과제", "난점", "쟁점"], 개선: ["보완", "향상", "개량"],
+    확인: ["점검", "검토", "대조"], 중요: ["긴요", "요긴", "핵심"], 결과: ["성과", "소산", "귀결"],
+  };
+
+  /** 글상자를 맨 앞·맨 뒤로. 슬라이드 안에서 그리는 차례가 곧 앞뒤다
+   *  (엑셀 도형용 zMove 와 이름이 겹치지 않게 slideZMove 로 둔다) */
+  const slideZMove = (dir) => {
+    if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+    const m = /^s:(\d+):(\d+)$/.exec(at); if (!m) return;
+    const si = Number(m[1]), i = Number(m[2]);
+    const list = doc.parts[si].cells || [];
+    const to2 = dir > 0 ? list.length - 1 : 0;
+    if (i === to2) { say(dir > 0 ? "이미 맨 앞입니다." : "이미 맨 뒤입니다."); return; }
+    snap();
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => { if (qi !== si) return q;
+      const n = [...q.cells]; const [one] = n.splice(i, 1); n.splice(to2, 0, one);
+      return { ...q, cells: n.map((c, j) => ({ ...c, at: "s:" + si + ":" + j })) }; }) }));
+    setOps((o) => [...o, { sheet: si, op: "zOrder", row: i, col: to2, rows: 1, cols: 1, text: null, num: null, flag: null }]);
+    rekeySlides((qs, qi) => {
+      if (qs !== si) return [qs, qi];
+      if (qi === i) return [qs, to2];
+      if (dir > 0 && qi > i) return [qs, qi - 1];
+      if (dir < 0 && qi < i) return [qs, qi + 1];
+      return [qs, qi];
+    });
+    setAt("s:" + si + ":" + to2);
+    say(dir > 0 ? "맨 앞으로 가져왔습니다." : "맨 뒤로 보냈습니다.");
+  };
+
+  /** 고른 글상자를 슬라이드 판 기준으로 맞춘다 — 파워포인트의 「정렬」 */
+  const slideAlign = (how) => {
+    if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+    const c = (doc?.parts?.[part]?.cells || []).find((q) => q.at === at);
+    if (!c || !c.box) { say("자리를 아는 글상자를 고르세요.", true); return; }
+    const b = c.box;
+    const n = { ...b };
+    if (how === "L") n.x = 0;
+    if (how === "C") n.x = (100 - b.w) / 2;
+    if (how === "R") n.x = 100 - b.w;
+    if (how === "T") n.y = 0;
+    if (how === "M") n.y = (100 - b.h) / 2;
+    if (how === "B") n.y = 100 - b.h;
+    snap(); boxMoved(at, n);
+    say({ L: "왼쪽", C: "가운데", R: "오른쪽", T: "위쪽", M: "중간", B: "아래쪽" }[how] + "에 맞췄습니다.");
+  };
+
+  /** 글상자들의 간격을 같게 */
+  const slideSpread = (axis) => {
+    const list = (doc?.parts?.[part]?.cells || []).filter((c) => c.box);
+    if (list.length < 3) { say("세 개 이상 있어야 간격을 고를 수 있습니다.", true); return; }
+    const sorted = [...list].sort((x, y) => (axis === "H" ? x.box.x - y.box.x : x.box.y - y.box.y));
+    const first = sorted[0].box, last = sorted[sorted.length - 1].box;
+    const span = axis === "H" ? last.x - first.x : last.y - first.y;
+    const stepN = span / (sorted.length - 1);
+    snap();
+    sorted.forEach((c, i) => {
+      const v = (axis === "H" ? first.x : first.y) + stepN * i;
+      boxMoved(c.at, axis === "H" ? { ...c.box, x: v } : { ...c.box, y: v });
+    });
+    say("간격을 같게 했습니다.");
+  };
+
+  /** 메모 사이를 오간다 */
+  const hopMemo = (d) => {
+    const list = slideMemos[part] || [];
+    if (!list.length) { say("이 슬라이드에는 메모가 없습니다.", true); return; }
+    const i = (memoAt + d + list.length) % list.length;
+    setMemoAt(i); setPanel(true);
+    say((i + 1) + "번째 메모 — " + list[i]);
+  };
+
+  /** 끌어서 글상자 그리기 — 파워포인트의 「가로 텍스트 상자 그리기」 */
+  const [band2, setBand2] = useState(null);
+  const startDrawBox = (e) => {
+    const r = slideBox.current?.getBoundingClientRect(); if (!r) return;
+    e.preventDefault();
+    const x = ((e.clientX - r.left) / r.width) * 100, y = ((e.clientY - r.top) / r.height) * 100;
+    setBand2({ x0: x, y0: y, x1: x, y1: y });
+  };
+  useEffect(() => {
+    if (!band2) return;
+    const move = (e) => {
+      const r = slideBox.current?.getBoundingClientRect(); if (!r) return;
+      setBand2((q) => ({ ...q, x1: ((e.clientX - r.left) / r.width) * 100, y1: ((e.clientY - r.top) / r.height) * 100 }));
+    };
+    const up = () => {
+      setBand2((q) => {
+        if (q) {
+          const w = Math.abs(q.x1 - q.x0), h = Math.abs(q.y1 - q.y0);
+          if (w >= 3 && h >= 2) boxAdd({ x: Math.min(q.x0, q.x1), y: Math.min(q.y0, q.y1), w, h });
+          else say("너무 작습니다 — 더 넓게 끌어 주세요.", true);
+        }
+        return null;
+      });
+      setDrawBox(false);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  }, [band2]);                                   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 사진 앨범 — 고른 그림을 슬라이드 한 장에 하나씩 넣는다 */
+  const onAlbum = async (e) => {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    if (!files.length) return;
+    for (const f of files) {
+      const url = await new Promise((ok) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result)); rd.readAsDataURL(f); });
+      slideAdd("blank");
+      /* 새 슬라이드가 자리를 잡은 뒤에 그림을 얹어야 번호가 맞는다 */
+      await new Promise((ok) => setTimeout(ok, 60));
+      picAdd(url);
+      await new Promise((ok) => setTimeout(ok, 60));
+    }
+    say(files.length + "장으로 사진 앨범을 만들었습니다.");
+  };
+
+  /** 소리·영상 — 파일에는 못 담아서 화면에서만 틀어 준다 */
+  const [media, setMedia] = useState({});
+  const onMedia = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const kind = f.type.startsWith("video") ? "video" : "audio";
+    setMedia((q) => ({ ...q, [part]: { kind, url, name: f.name } }));
+    say(f.name + " 을(를) 이 슬라이드에 걸었습니다 — 화면에서만 재생되고 파일에는 안 담깁니다.");
+  };
+
+  /** 카메오(웹캠) 켜고 끄기 */
+  const cameoToggle = async () => {
+    if (cameoOn) { setCameoOn(false); say("카메오를 껐습니다."); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { say("이 브라우저는 카메라를 못 씁니다.", true); return; }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ video: true });
+      setCameoOn(true);
+      setTimeout(() => { if (cameoRef.current) cameoRef.current.srcObject = st; }, 50);
+      say("카메오를 켰습니다 — 슬라이드 오른쪽 아래에 보입니다. 파일에는 안 담깁니다.");
+    } catch { say("카메라를 쓸 수 없습니다.", true); }
+  };
+
+  /** 화면을 녹화해서 비디오로 받는다 */
+  const screenRecord = async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === "undefined") {
+      say("이 브라우저는 화면 녹화를 못 합니다.", true); return;
+    }
+    try {
+      const st = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const mr = new MediaRecorder(st);
+      const bits = [];
+      mr.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+      mr.onstop = () => {
+        st.getTracks().forEach((t2) => t2.stop());
+        const a2 = document.createElement("a");
+        a2.href = URL.createObjectURL(new Blob(bits, { type: mr.mimeType || "video/webm" }));
+        a2.download = (doc?.name || "화면") + " 녹화.webm";
+        a2.click();
+        say("녹화한 것을 내려받았습니다.");
+      };
+      st.getVideoTracks()[0].addEventListener("ended", () => mr.state !== "inactive" && mr.stop());
+      mr.start();
+      say("화면을 녹화합니다 — 공유를 멈추면 파일로 내려받습니다.");
+    } catch { say("화면 녹화를 그만두었습니다.", true); }
+  };
+
+  /* ── 발표(슬라이드 쇼) ── */
+
+  /** 보여 줄 슬라이드 차례 — 숨긴 것은 빼고, 「쇼 재구성」으로 고른 것이 있으면 그것만 */
+  const showList = useMemo(() => {
+    const all = (doc?.parts || []).map((_, i) => i);
+    const only = show.only && show.only.length ? show.only.filter((i) => i >= 0 && i < all.length) : null;
+    const hid = new Set(show.hidden || []);
+    return (only || all).filter((i) => !hid.has(i));
+  }, [doc, show.only, show.hidden]);
+
+  /** 발표 중에 보고 있는 자리(showList 안의 번호) */
+  const [showAt, setShowAt] = useState(0);
+  /* 담아 둔 움직임을 다음에 고른 글상자에 입힌다 — 서식 복사와 같은 흐름 */
+  useEffect(() => {
+    if (!copiedAnim || !at || at === copiedAnim.from) return;
+    setShow((x) => ({ ...x, animBy: { ...(x.animBy || {}), [at]: copiedAnim.kind } }));
+    keepAnim(at, copiedAnim.kind);
+    setCopiedAnim(null);
+    say("담아 둔 움직임을 이 글상자에 입혔습니다.");
+  }, [at]);                                       // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 발표 중에 눌러서 이미 나타난 글상자 */
+  const [fired, setFired] = useState([]);
+  /** 모핑 — 넘어간 그 틀에서는 「출발 자리」, 다음 틀에서 제자리로 미끄러진다 */
+  const [morphStep, setMorphStep] = useState({ at: -1, go: false });
+  /** 예행 연습 — 시작한 때 */
+  const [showFrom, setShowFrom] = useState(0);
+  /** 미리 보기 — 누를 때마다 1 씩 올려 그 슬라이드의 움직임을 다시 틀어 준다 */
+  const [pvRun, setPvRun] = useState(0);
+  /** 시간 재기 — {시작한 때, 장마다 걸린 초} · null 이면 재고 있지 않다 */
+  const [rehearse, setRehearse] = useState(null);
+  const [tick, setTick] = useState(0);
+
+  const showGo = (d) => {
+    if (show.sound) beep(show.sound);
+    setShowAt((i) => {
+      const j = i + d;
+      if (j < 0) return 0;
+      if (j >= showList.length) { setShow((x) => ({ ...x, on: false })); return i; }
+      return j;
+    });
+  };
+
+  /* 장을 넘기면 「눌러서 나타내기」를 처음으로 되돌린다 */
+  useEffect(() => { setFired([]); }, [showAt]);
+
+  /* 모핑 짝짓기 — 앞 장에서 같은 글자를 가진 개체를 찾는다.
+     못 찾으면 같은 차례의 개체끼리(파워포인트도 이름으로 1:1 로 짝짓는다). */
+  const morphPlan = useMemo(() => {
+    if (!show.on) return null;
+    const si = showList[showAt], before = showList[showAt - 1];
+    if (before === undefined || ((show.trBy || {})[si] !== "morph")) return null;
+    const prev = doc?.parts?.[before], cur = doc?.parts?.[si];
+    if (!prev || !cur) return null;
+    const words = (c) => String((c.at in edits ? edits[c.at] : c.text) || "").trim();
+    const map = {}; const used = new Set();
+    (cur.cells || []).forEach((c, i) => {
+      let m = (prev.cells || []).find((q) => !used.has(q.at) && words(q) && words(q) === words(c));
+      if (!m) { const q = (prev.cells || [])[i]; if (q && !used.has(q.at)) m = q; }
+      if (m && m.box) { used.add(m.at); map[c.at] = m.box; }
+    });
+    return map;
+  }, [show.on, showAt, showList, doc, edits, show.trBy]);
+
+  /* 장이 바뀌면 그리기 전에 「출발 자리」로 되돌린다 — 그린 뒤에 바꾸면 늦다 */
+  if (morphStep.at !== showAt) setMorphStep({ at: showAt, go: false });
+  useEffect(() => {
+    if (morphStep.go || morphStep.at !== showAt) return;
+    let id2 = 0;
+    const id1 = requestAnimationFrame(() => {
+      id2 = requestAnimationFrame(() => setMorphStep({ at: showAt, go: true }));
+    });
+    return () => { cancelAnimationFrame(id1); if (id2) cancelAnimationFrame(id2); };
+  }, [morphStep, showAt]);
+  const morphFrom = morphStep.go ? null : morphPlan;
+
+  /* 쇼를 켤 때 지금 보던 슬라이드에서 시작한다 */
+  useEffect(() => {
+    if (!show.on) return;
+    const i = showList.indexOf(part);
+    setShowAt(i < 0 ? 0 : i);
+    setShowFrom(Date.now());
+  }, [show.on]);                                  // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* 시간 재기 — 장을 넘길 때마다 앞 장에 머문 시간을 적고, 쇼가 끝나면 그 시간을 쓸지 묻는다 */
+  const stepRef = useRef({ i: -1, t: 0 });
+  useEffect(() => {
+    if (!rehearse) return;
+    const now = Date.now();
+    const back = stepRef.current;
+    if (show.on) {
+      if (back.i !== showAt) {
+        if (back.i >= 0) {
+          const si = showList[back.i];
+          const sec = Math.max(1, Math.round((now - back.t) / 1000));
+          if (si !== undefined) setRehearse((r) => (r ? { ...r, secs: { ...r.secs, [si]: sec } } : r));
+        }
+        stepRef.current = { i: showAt, t: now };
+      }
+      return;
+    }
+    const last = back.i >= 0 ? showList[back.i] : undefined;
+    const secs = { ...rehearse.secs };
+    if (last !== undefined) secs[last] = Math.max(1, Math.round((now - back.t) / 1000));
+    stepRef.current = { i: -1, t: 0 };
+    setRehearse(null);
+    const list = Object.keys(secs);
+    if (!list.length) { say("잰 시간이 없습니다.", true); return; }
+    const all = list.reduce((a, k) => a + secs[k], 0);
+    askBox("시간 재기", [{ k: "v", label: "", type: "radio", value: "1",
+      options: [["1", "잰 시간(모두 " + all + "초)대로 넘깁니다"], ["2", "쓰지 않습니다"]] }],
+      (v) => {
+        if (v.v !== "1") { say("잰 시간을 버렸습니다."); return; }
+        setShow((x) => ({ ...x, auto: secs[list[0]] * 1000 }));
+        setOps((q) => [...q.filter((o) => !(o.op === "setTrans" && list.includes(String(o.sheet)))),
+          ...list.map((k) => transOp(Number(k), (show.trBy || {})[k] || "",
+            { ...show, auto: secs[k] * 1000 }))]);
+        say("잰 시간대로 넘기도록 맞추었습니다.");
+      });
+  }, [show.on, showAt, rehearse]);                // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* 키로 넘긴다 — PPT 와 같은 키 */
+  useEffect(() => {
+    if (!show.on) return;
+    const on = (e) => {
+      if (e.key === "Escape") { setShow((x) => ({ ...x, on: false })); e.preventDefault(); return; }
+      if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { showGo(1); e.preventDefault(); }
+      if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { showGo(-1); e.preventDefault(); }
+      if (e.key === "Home") { setShowAt(0); e.preventDefault(); }
+      if (e.key === "End") { setShowAt(showList.length - 1); e.preventDefault(); }
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [show.on, showList.length]);                 // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* 저절로 넘기기 · 경과 시간 */
+  useEffect(() => {
+    if (!show.on) return;
+    const t = setInterval(() => setTick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [show.on]);
+  useEffect(() => {
+    /* 「시간 사용」을 끄면 저장해 둔 시간을 쓰지 않고 누를 때만 넘어간다 */
+    if (!show.on || !show.auto || !useTimingsOn) return;
+    const t = setTimeout(() => showGo(1), show.auto);
+    return () => clearTimeout(t);
+  }, [show.on, show.auto, showAt, useTimingsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 전환·움직임을 CSS 반 이름으로.
+   *  효과를 손으로 적어 두면 갤러리에 이름만 늘고 움직임은 안 생긴다 —
+   *  갤러리 목록에서 바로 만들어 둘이 어긋나지 않게 한다. */
+  /* 움직임이 시작하는 자리 — 왼쪽에서 들어오면 왼쪽 밖에서 출발한다 */
+  const FROM_CSS = {
+    left: { "--oe-fx": "-40%", "--oe-fy": "0" },
+    right: { "--oe-fx": "40%", "--oe-fy": "0" },
+    top: { "--oe-fx": "0", "--oe-fy": "-40%" },
+    bottom: { "--oe-fx": "0", "--oe-fy": "40%" },
+  };
+  const MOVE_CSS = useMemo(() => {
+    const m = {};
+    for (const [k] of [...TRANSITIONS, ...ANIMATIONS]) if (k !== "none") m[k] = "oe-m-" + k;
+    return m;
+  }, []);
+
+  /** 슬라이드 한 장을 그린다 — 발표 화면과 미리 보기가 함께 쓴다 */
+  const drawSlide = (si, big) => {
+    const q = doc?.parts?.[si];
+    if (!q) return null;
+    return (q.cells || []).map((c) => {
+      const b = c.box || { x: 5, y: 5, w: 90, h: 10 };
+      const kind = c.shape || "text";
+      const st = { ...(c.style || {}), ...(styles[c.at] || {}) };
+      const txt = c.at in edits ? edits[c.at] : c.text || "";
+      const trig = big && (show.trigger || []).includes(c.at);
+      const waiting = trig && !fired.includes(c.at);
+      const anim = big && !waiting ? MOVE_CSS[(show.animBy || {})[c.at]] : null;
+      const from = big && morphFrom ? morphFrom[c.at] : null;
+      const at2 = from || b;
+      const spot = { left: at2.x + "%", top: at2.y + "%", width: at2.w + "%", height: at2.h + "%",
+        ...(big && (show.trBy || {})[si] === "morph"
+          ? { transition: "left " + (show.trMs || 700) + "ms ease-in-out, top " + (show.trMs || 700)
+              + "ms ease-in-out, width " + (show.trMs || 700) + "ms ease-in-out, height "
+              + (show.trMs || 700) + "ms ease-in-out" }
+          : {}) };
+      if (kind === "pic") {
+        const go3 = big ? clicks[c.at] : undefined;
+        return (
+          <div key={c.at} className={"oe-pv-obj" + (go3 !== undefined ? " jump" : "")} style={spot}
+            title={go3 !== undefined ? (go3 + 1) + "번 슬라이드로" : undefined}
+            onClick={go3 === undefined ? undefined : (e) => { e.stopPropagation();
+              const j = showList.indexOf(go3);
+              if (j >= 0) setShowAt(j); }}>
+            {c.src ? <img src={c.src} alt="" /> : null}
+          </div>
+        );
+      }
+      if (kind === "art") return (
+        <div key={c.at} className="oe-pv-obj" style={spot}>
+          <span className="oe-art"><ShapeArt kind={c.art || c.src || "rect"}
+            fill={st.fill && st.fill !== "none" ? st.fill : SHAPE_FILL} edge={SHAPE_EDGE} text={txt}
+            tcolor={st.color && st.color !== "none" ? st.color : undefined} /></span>
+        </div>
+      );
+      if (kind === "table") return <div key={c.at} className="oe-pv-obj" style={spot}>
+        <table className="oe-sl-tbl"><tbody>{String(txt).split("\n").map((row, ri) => (
+          <tr key={ri}>{row.split("\t").map((td, ci) => <td key={ci}>{td}</td>)}</tr>))}</tbody></table></div>;
+      return (
+        <div key={c.at} className={"oe-pv-txt" + (anim ? " " + anim : "") + (waiting ? " wait" : "")}
+          onClick={(e) => {
+            if (trig) { e.stopPropagation(); setFired((q) => (q.includes(c.at) ? q : [...q, c.at])); return; }
+            const go2 = clicks[c.at];
+            if (go2 !== undefined) { e.stopPropagation();
+              const j = showList.indexOf(go2);
+              if (j >= 0) setShowAt(j); }
+          }}
+          title={waiting ? "눌러서 나타냅니다" : undefined}
+          style={{ ...spot,
+            background: st.fill && st.fill !== "none" ? st.fill : undefined,
+            fontWeight: st.bold ? 700 : undefined,
+            fontStyle: st.italic ? "italic" : undefined,
+            textDecoration: [st.underline ? "underline" : "", st.strike ? "line-through" : ""]
+              .filter(Boolean).join(" ") || undefined,
+            fontSize: st.size ? st.size * (big ? showZoom : 0.05) + "px" : undefined,
+            color: st.color && st.color !== "none" ? st.color : undefined,
+            fontFamily: st.font || undefined,
+            textAlign: st.align === "dist" ? "justify" : st.align || undefined,
+            textAlignLast: st.align === "dist" ? "justify" : undefined,
+            letterSpacing: st.spacing ? st.spacing * (big ? showZoom : 0.05) * 0.6 + "px" : undefined,
+            lineHeight: st.lineSpacing || undefined,
+            columnCount: st.cols && st.cols > 1 ? st.cols : undefined,
+            cursor: clicks[c.at] !== undefined ? "pointer" : undefined,
+            textShadow: st.tshadow ? "2px 2px 2px #00000055" : undefined,
+            writingMode: st.vert ? "vertical-rl" : undefined,
+            paddingLeft: st.indent ? st.indent * 12 * (big ? showZoom : 0.05) + "px" : undefined,
+            animationDuration: ((animTime[c.at] || {}).ms ?? show.animMs ?? 500) + "ms",
+            animationDelay: ((animTime[c.at] || {}).d ?? show.delayMs ?? 0) + "ms",
+            ...FROM_CSS[(animTime[c.at] || {}).f || "bottom"] }}>{txt}</div>
+      );
+    });
+  };
+
+  /** 발표 화면의 글자 배율 — 화면 너비에 맞춘다 */
+  const showRef = useRef(null);
+  const [showW, setShowW] = useState(1280);
+  useEffect(() => {
+    if (!show.on) return;
+    const el = showRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setShowW(el.getBoundingClientRect().width || 1280));
+    ro.observe(el); setShowW(el.getBoundingClientRect().width || 1280);
+    return () => ro.disconnect();
+  }, [show.on, showAt]);
+  const showZoom = showW / ((doc?.ratio || 16 / 9) >= 1.6 ? 960 : 720);
+
+  /* ── 글상자 ── */
+
+  /** 슬라이드 판 — 끌 때 % 로 재는 자 */
+  const slideBox = useRef(null);
+  const [boxDrag, setBoxDrag] = useState(null);     // { at, box, how, x0, y0, from }
+  /** 글자 크기(pt)를 화면 픽셀로 — 판이 좁아지면 글자도 같이 줄어야 한다 */
+  const [slideW, setSlideW] = useState(840);
+  useEffect(() => {
+    const el = slideBox.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setSlideW(el.getBoundingClientRect().width || 840));
+    ro.observe(el);
+    setSlideW(el.getBoundingClientRect().width || 840);
+    return () => ro.disconnect();
+  }, [doc, part]);
+  /* 16:9 자료는 가로 960pt, 4:3 은 720pt 가 표준이다 */
+  const slideZoom = slideW / ((doc?.ratio || 16 / 9) >= 1.6 ? 960 : 720);
+
+  /** 글상자를 끌기 시작 */
+  const startBox = (e, c, how) => {
+    e.preventDefault(); e.stopPropagation();
+    const r = slideBox.current?.getBoundingClientRect();
+    if (!r) return;
+    setAt(c.at); setTo(null);
+    setBoxDrag({ at: c.at, how, box: { ...(c.box || { x: 5, y: 5, w: 90, h: 10 }) },
+      x0: ((e.clientX - r.left) / r.width) * 100, y0: ((e.clientY - r.top) / r.height) * 100,
+      from: { ...(c.box || { x: 5, y: 5, w: 90, h: 10 }) } });
+  };
+  useEffect(() => {
+    if (!boxDrag) return;
+    const move = (e) => {
+      const r = slideBox.current?.getBoundingClientRect();
+      if (!r) return;
+      const x = ((e.clientX - r.left) / r.width) * 100, y = ((e.clientY - r.top) / r.height) * 100;
+      const dx = x - boxDrag.x0, dy = y - boxDrag.y0;
+      const f = boxDrag.from;
+      setBoxDrag((q) => ({ ...q, box: q.how === "move"
+        ? { ...f, x: Math.max(0, Math.min(100 - f.w, f.x + dx)), y: Math.max(0, Math.min(100 - f.h, f.y + dy)) }
+        : { ...f, w: Math.max(4, Math.min(100 - f.x, f.w + dx)), h: Math.max(3, Math.min(100 - f.y, f.h + dy)) } }));
+    };
+    const up = () => {
+      setBoxDrag((q) => {
+        if (q) {
+          const same = q.box.x === q.from.x && q.box.y === q.from.y && q.box.w === q.from.w && q.box.h === q.from.h;
+          if (!same) { snap(); boxMoved(q.at, q.box); }
+        }
+        return null;
+      });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  }, [boxDrag]);
+
+
+  /** 글상자 자리·크기를 바꿨다 — 끌기가 끝났을 때만 부른다 */
+  const boxMoved = (a, b) => {
+    const m = /^s:(\d+):(\d+)$/.exec(a); if (!m) return;
+    const si = Number(m[1]), i = Number(m[2]);
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: q.cells.map((c) => (c.at === a ? { ...c, box: b } : c)) })) }));
+    /* 같은 글상자를 여러 번 끌면 마지막 것만 남긴다 */
+    setOps((o) => [...o.filter((q) => !(q.op === "boxMove" && q.sheet === si && q.row === i)),
+      { sheet: si, op: "boxMove", row: i, col: 0, rows: 1, cols: 1, text: null, num: null, flag: null,
+        x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100,
+        w: Math.round(b.w * 100) / 100, h: Math.round(b.h * 100) / 100 }]);
+  };
+
+  /** 새 글상자 — 슬라이드 가운데에 놓는다 */
+  const boxAdd = (b, extra, text) => {
+    if (doc?.type !== "slides") return;
+    snap();
+    const si = part;
+    const spot = nextSpot(si);
+    const rect = b || { x: 25, y: 40, w: 50, h: 12 };
+    const a = "s:" + si + ":" + spot;
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: [...(q.cells || []), { at: a, text: text || "", shape: "text", rowSpan: 1, colSpan: 1,
+          box: rect, style: { size: 18, ...(extra || {}) } }] })) }));
+    setOps((o) => [...o, { sheet: si, op: "addBox", row: -1, col: 0, rows: 1, cols: 1, text: text || "", num: null, flag: null,
+      x: rect.x, y: rect.y, w: rect.w, h: rect.h }]);
+    setStyles((q) => ({ ...q, [a]: { size: 18, ...(extra || {}), ...(q[a] || {}) } }));
+    setAt(a); setTo(null);
+    say("글상자를 넣었습니다. 바로 글을 쓰면 됩니다.");
+  };
+
+  /** 슬라이드 한 장을 작은 그림으로 — 「확대/축소」가 넣는 미리보기 */
+  const slideThumb = (si) => {
+    const q = doc?.parts?.[si];
+    const W = 960, H = Math.round(W / (doc?.ratio || 16 / 9));
+    const esc = (t) => String(t).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+    const bits = [`<rect width="${W}" height="${H}" fill="#ffffff"/>`];
+    for (const c of q?.cells || []) {
+      const b = c.box || { x: 5, y: 5, w: 90, h: 10 };
+      const x = (b.x / 100) * W, y = (b.y / 100) * H, w = (b.w / 100) * W, h = (b.h / 100) * H;
+      const st = { ...(c.style || {}), ...(styles[c.at] || {}) };
+      const kind = c.shape || "text";
+      if (kind === "pic" || kind === "art" || kind === "table") {
+        bits.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8eef7" stroke="#b9c6da"/>`);
+        continue;
+      }
+      const txt = (c.at in edits ? edits[c.at] : c.text) || "";
+      const size = Math.max(14, (st.size || 18) * 1.1);
+      txt.split("\n").slice(0, 6).forEach((line, i) => {
+        if (!line.trim()) return;
+        bits.push(`<text x="${x + 6}" y="${y + size * (i + 1)}" font-size="${size}" ` +
+          `font-family="Malgun Gothic, sans-serif" fill="${st.color && st.color !== "none" ? st.color : "#1f2430"}" ` +
+          `font-weight="${st.bold ? 700 : 400}">${esc(line).slice(0, 48)}</text>`);
+      });
+    }
+    bits.push(`<rect width="${W}" height="${H}" fill="none" stroke="#9aa5b1" stroke-width="6"/>`);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${bits.join("")}</svg>`;
+    return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+  };
+
+  /** SVG 그림을 PNG 로 구워 준다. 다른 형식은 그대로 돌려준다 */
+  const toPng = (dataUrl, w = 960, h = 540) => new Promise((done) => {
+    if (!/^data:image\/svg/.test(dataUrl)) { done(dataUrl); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = img.naturalWidth || w; cv.height = img.naturalHeight || h;
+        const g = cv.getContext("2d");
+        g.fillStyle = "#ffffff"; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(img, 0, 0, cv.width, cv.height);
+        done(cv.toDataURL("image/png"));
+      } catch { done(dataUrl); }
+    };
+    img.onerror = () => done(dataUrl);
+    img.src = dataUrl;
+  });
+
+  /** 넣을 자리 번호. 한 틀 안에서 여러 번 불려도 하나씩 늘어난다 */
+  const addSeq = useRef({ key: "", n: 0 });
+  const nextSpot = (si) => {
+    const base = (doc?.parts?.[si]?.cells || []).length;
+    const key = si + ":" + base;
+    if (addSeq.current.key !== key) addSeq.current = { key, n: 0 };
+    return base + addSeq.current.n++;
+  };
+
+  /** 슬라이드에 그림 넣기 — 가운데에 16:9 로 앉힌다 */
+  const picAdd = async (raw, where) => {
+    if (doc?.type !== "slides") return;
+    const dataUrl = await toPng(raw);
+    snap();
+    const si = part;
+    const spot = nextSpot(si);
+    const rect = where || { x: 25, y: 25, w: 50, h: 45 };
+    const a = "s:" + si + ":" + spot;
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: [...(q.cells || []), { at: a, text: "", shape: "pic", src: dataUrl,
+          rowSpan: 1, colSpan: 1, box: rect }] })) }));
+    setOps((o) => [...o, { sheet: si, op: "addPic", row: -1, col: 0, rows: 1, cols: 1,
+      text: dataUrl, num: null, flag: null, x: rect.x, y: rect.y, w: rect.w, h: rect.h }]);
+    setAt(a); setTo(null);
+    say("그림을 넣었습니다 — 끌어서 자리를 잡으십시오.");
+    return a;
+  };
+
+  /** 슬라이드에 표 넣기 */
+  const tableAdd = (nr, nc) => {
+    if (doc?.type !== "slides") return;
+    snap();
+    const si = part;
+    const spot = nextSpot(si);
+    const rect = { x: 10, y: 30, w: 80, h: Math.min(55, 8 * nr) };
+    const a = "s:" + si + ":" + spot;
+    const blank = Array.from({ length: nr }, () => Array.from({ length: nc }, () => "").join("\t")).join("\n");
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: [...(q.cells || []), { at: a, text: blank, shape: "table",
+          rowSpan: 1, colSpan: 1, box: rect }] })) }));
+    setOps((o) => [...o, { sheet: si, op: "addTable", row: -1, col: 0, rows: nr, cols: nc,
+      text: null, num: null, flag: null, x: rect.x, y: rect.y, w: rect.w, h: rect.h }]);
+    setAt(a); setTo(null);
+    say(nr + "줄 " + nc + "칸 표를 넣었습니다.");
+  };
+
+  /** 표의 한 칸을 고친다 */
+  const tableCellSet = (a, r, c, v) => {
+    const now = a in edits ? edits[a] : (cellMap[a]?.text || "");
+    const rows = String(now).split("\n").map((x) => x.split("\t"));
+    while (rows.length <= r) rows.push([]);
+    while (rows[r].length <= c) rows[r].push("");
+    rows[r][c] = v;
+    setText(a, rows.map((x) => x.join("\t")).join("\n"), true);
+  };
+
+  /** 슬라이드에 도형 넣기 — 글상자처럼 안에 글도 쓸 수 있다 */
+  const artAdd = (kind, where) => {
+    if (doc?.type !== "slides") return;
+    if (!SHAPES[kind]) { say("모르는 도형입니다.", true); return; }
+    snap();
+    const si = part;
+    const spot = nextSpot(si);
+    const rect = where || { x: 32, y: 36, w: 36, h: 22 };
+    const a = "s:" + si + ":" + spot;
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: [...(q.cells || []), { at: a, text: "", shape: "art", art: kind,
+          rowSpan: 1, colSpan: 1, box: rect, style: { size: 16, align: "center" } }] })) }));
+    setOps((o) => [...o, { sheet: si, op: "addShape", row: -1, col: 0, rows: 1, cols: 1,
+      text: kind, num: null, flag: null, x: rect.x, y: rect.y, w: rect.w, h: rect.h }]);
+    setStyles((q) => ({ ...q, [a]: { size: 16, align: "center", ...(q[a] || {}) } }));
+    setAt(a); setTo(null);
+    say(SHAPES[kind].t + " 을(를) 넣었습니다 — 끌어서 자리를 잡고 안에 글을 쓸 수 있습니다.");
+  };
+
+  /** 슬라이드에 넣을 간단한 차트를 그림으로 만든다 — 그림이라 파일에도 담긴다 */
+  const chartPic = (kind, labels, values) => {
+    const W = 800, H = 500, P = 60;
+    const max = Math.max(1, ...values.map((v) => Math.abs(v)));
+    const C = ["#1b4ea8", "#4a86d8", "#9bc0ef", "#12663a", "#9a6400", "#b1342c"];
+    const esc = (t) => String(t).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+    const bits = [`<rect width="${W}" height="${H}" fill="#ffffff"/>`];
+    if (kind === "pie") {
+      const tot = values.reduce((x, y) => x + Math.abs(y), 0) || 1;
+      let acc = -Math.PI / 2;
+      values.forEach((v, i) => {
+        const ang = (Math.abs(v) / tot) * Math.PI * 2;
+        const x1 = W / 2 + 170 * Math.cos(acc), y1 = H / 2 + 170 * Math.sin(acc);
+        acc += ang;
+        const x2 = W / 2 + 170 * Math.cos(acc), y2 = H / 2 + 170 * Math.sin(acc);
+        bits.push(`<path d="M${W / 2},${H / 2} L${x1},${y1} A170,170 0 ${ang > Math.PI ? 1 : 0},1 ${x2},${y2} Z" fill="${C[i % 6]}"/>`);
+      });
+    } else if (kind === "line") {
+      const stepX = (W - P * 2) / Math.max(1, values.length - 1);
+      const pts = values.map((v, i) => [P + i * stepX, H - P - (Math.abs(v) / max) * (H - P * 2)]);
+      bits.push(`<polyline points="${pts.map((q) => q.join(",")).join(" ")}" fill="none" stroke="${C[0]}" stroke-width="5"/>`);
+      pts.forEach((q) => bits.push(`<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${C[0]}"/>`));
+    } else {
+      const w = (W - P * 2) / Math.max(1, values.length);
+      values.forEach((v, i) => {
+        const h = (Math.abs(v) / max) * (H - P * 2);
+        bits.push(`<rect x="${P + i * w + w * 0.18}" y="${H - P - h}" width="${w * 0.64}" height="${h}" fill="${C[i % 6]}"/>`);
+      });
+    }
+    if (kind !== "pie") {
+      bits.push(`<line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="#9aa5b1" stroke-width="3"/>`);
+      const w = (W - P * 2) / Math.max(1, values.length);
+      labels.forEach((t, i) => bits.push(
+        `<text x="${P + i * w + w / 2}" y="${H - P + 28}" font-size="22" text-anchor="middle" ` +
+        `font-family="Malgun Gothic, sans-serif" fill="#45506a">${esc(t)}</text>`));
+    } else {
+      labels.forEach((t, i) => bits.push(
+        `<text x="${30}" y="${30 + i * 28}" font-size="22" font-family="Malgun Gothic, sans-serif" fill="${C[i % 6]}">■ ${esc(t)}</text>`));
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${bits.join("")}</svg>`;
+    return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+  };
+
+  /** 확대/축소 하나 넣기 — 대상 슬라이드 그림 + 누르면 갈 자리 */
+  const zoomAdd = async (target, rect) => {
+    const a = await picAdd(slideThumb(target), rect);
+    if (a) setClicks((q) => ({ ...q, [a]: target }));
+  };
+
+  /** 도형 하나 + 안에 글자 */
+  const artAdd2 = (kind, rect, text) => {
+    if (doc?.type !== "slides") return;
+    const si = part;
+    const spot = nextSpot(si);
+    const a = "s:" + si + ":" + spot;
+    artAdd(kind, rect);
+    if (text) setEdits((q) => ({ ...q, [a]: text }));
+  };
+
+  /** 글상자 삭제 */
+  const boxDel = () => {
+    if (doc?.type !== "slides" || !at) { say("먼저 글상자를 고르세요.", true); return; }
+    const m = /^s:(\d+):(\d+)$/.exec(at); if (!m) return;
+    const si = Number(m[1]), i = Number(m[2]);
+    snap();
+    setDoc((d) => ({ ...d, parts: d.parts.map((q, qi) => (qi !== si ? q
+      : { ...q, cells: q.cells.filter((c) => c.at !== at).map((c, j) => ({ ...c, at: "s:" + si + ":" + j })) })) }));
+    setOps((o) => [...o, { sheet: si, op: "delBox", row: i, col: 0, rows: 1, cols: 1, text: null, num: null, flag: null }]);
+    rekeySlides((qs, qi) => (qs !== si ? [qs, qi] : qi === i ? null : [qs, qi > i ? qi - 1 : qi]));
+    setAt(null); setTo(null);
+    say("글상자를 지웠습니다.");
+  };
+
   /** 이동(F5 · Ctrl+G) — 엑셀처럼 주소를 적으면 그 칸으로 간다 */
   const goToAsk = () => askText("이동", "참조(R):", at ? (colName(rc(at)[1]) + (rc(at)[0] + 1)) : "A1", (v) => {
     const t2 = String(v || "").trim();
@@ -3167,9 +4304,18 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       say("이름 「" + nm + "」 을(를) " + ref + " 에 붙였습니다.");
     });
   };
-  const headerText = (foot) => askText(foot ? "바닥글" : "머리글",
-    (foot ? "바닥글" : "머리글") + "(T):", "", (t) => {
-      addOp(foot ? "footer" : "header", { text: t }); say((foot ? "바닥글" : "머리글") + "을 넣습니다."); });
+  /* 지금 적힌 머리글·바닥글을 미리 채워 준다.
+     빈칸으로 열면, 확인만 눌러도 적혀 있던 머리글이 지워진다. */
+  const headerText = (foot) => {
+    const name = foot ? "바닥글" : "머리글";
+    const now = (foot ? doc?.footer : doc?.header) || "";
+    askText(name, name + "(T):", now, (t) => {
+      if (t == null) return;                 // 취소는 아무것도 안 바꾼다
+      if (t === now) { say(name + "이 그대로입니다."); return; }
+      addOp(foot ? "footer" : "header", { text: t });
+      say(t ? name + "을 넣습니다." : name + "을 지웁니다.");
+    });
+  };
 
   /* ── 수식 다루기 ── */
   const refsOf = (f) => {
@@ -3347,6 +4493,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
    * 서버가 따로 깔린 hunspell 을 불러 쓴다.
    */
   const docCheck = async () => {
+    say("맞춤법을 검사하고 있습니다…");
     let list;
     if (range.length > 1) {
       list = range.map((a2) => [a2, String(textOf(a2) ?? "")]).filter(([, v]) => v.trim());
@@ -3365,7 +4512,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       if (!res.ok) { say(res.message, true); return; }
       const bad2 = res.bad.filter((b2) => !spellSkip.current.has(b2.word));
       if (!bad2.length) {
-        say(`맞춤법 검사를 마쳤습니다 — ${range.length > 1 ? "고른 자리에" : "시트에"} 고칠 곳이 없습니다.`);
+        say(`맞춤법 검사를 마쳤습니다 — ${range.length > 1 ? "고른 자리에" : doc.type === "slides" ? "이 슬라이드에" : doc.type === "word" ? "이 문서에" : "시트에"} 고칠 곳이 없습니다.`);
         return;
       }
       setSpellAsk({ list: bad2, i: 0, pick: 0, where: range.length > 1 ? "고른 자리" : "시트 전체" });
@@ -3509,11 +4656,23 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   /* 「셀에 배치」면 그림을 고른 칸 크기에 맞춰 그 자리에 놓는다 */
   const inCell = useRef(false);
   const pickFile = (cell) => { inCell.current = !!cell; fileRef.current?.click(); };
+  const bgRef = useRef(null);
+  /** 시트 배경 그림 — 엑셀도 이것은 인쇄되지 않는 화면 장식이고, 파일에도 못 담는다 */
+  const onSheetBg = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) { return; }
+    const rd = new FileReader();
+    rd.onload = () => { setSheetBgUrl(String(rd.result));
+      say("배경 그림을 깔았습니다 — 화면에만 보이고 인쇄·저장에는 안 담깁니다. 다시 누르면 바꿉니다."); };
+    rd.readAsDataURL(f);
+  };
   const onPick = (e) => {
     const f = e.target.files?.[0];
-    if (!f || !at) return;
+    if (!f) return;
+    if (!at && doc?.type !== "slides") return;
     const rd = new FileReader();
-    rd.onload = () => { dropPicture(String(rd.result)); };
+    rd.onload = () => { if (doc?.type === "slides") picAdd(String(rd.result)); else dropPicture(String(rd.result)); };
     rd.readAsDataURL(f);
     e.target.value = "";
   };
@@ -3577,6 +4736,63 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     addOpFree2("deletePara", idx, null);
     setWordDirty((v) => v + 1);
     say("문단을 지웠습니다 — 저장하면 문서에 들어갑니다.");
+  };
+
+  /**
+   * 한 저장 안에서 앞 지시가 표를 지우거나 끼우면, 뒤 지시가 가리키는 표 번호가 밀린다.
+   *
+   * 화면은 표 번호도 다시 매기지 않으므로 늘 「원래 문서」 번호를 준다.
+   * 표를 지운 뒤 다른 표에 줄을 넣으면, 손도 못 댄 표가 바뀌거나 아무 일도 안 일어난다.
+   * 끼워 넣은 표가 앞쪽이면 뒤 표가 한 칸 밀리는데, 앞뒤는 문서에 놓인 차례로 가린다.
+   */
+  const tableShift = (list, t) => {
+    const cells = doc?.parts?.[part]?.cells || [];
+    const where = (pred) => cells.findIndex(pred);
+    const me = where((c) => c.at.startsWith("t:" + t + ":"));
+    let shift = 0;
+    for (const o of list) {
+      if (o.op === "tblDel" && o.origSheet !== undefined && o.origSheet < t) shift -= 1;
+      else if (o.op === "insertTable" && o.origRow !== undefined && o.origRow >= 0 && me >= 0) {
+        const spot = where((c) => c.at === "p:" + o.origRow);
+        if (spot >= 0 && spot < me) shift += 1;
+      }
+    }
+    return shift;
+  };
+
+  /**
+   * 문단 번호를 자리로 쓰는 지시들.
+   *
+   * 표 지시의 row 는 「표 안의 몇째 줄」이라 문단 번호가 아니다 — 섞으면 안 된다.
+   * 서버에서 o.row() 를 d.getParagraphs() 로 푸는 지시만 적는다.
+   */
+  const PARA_ROW_OPS = new Set([
+    "insertPara", "deletePara", "insertPicture", "insertShape", "insertTable", "insertChart",
+    "footnote", "endnote", "comment", "bookmark", "hyperlink", "unlink", "toc",
+    "citation", "bibliography", "caption", "crossRef", "indexMark", "indexInsert",
+    "markChange", "textToTable", "multilevel", "outlineLevel",
+  ]);
+
+  /**
+   * 보내기 직전에 문단 번호를 서버가 보는 번호로 옮긴다.
+   *
+   * 화면은 문단을 넣거나 지워도 번호를 다시 매기지 않는다 — 저장한 뒤 다시 읽어 맞춘다.
+   * 그래서 화면이 주는 번호는 늘 「원래 문서」 기준이다. 반면 서버는 지시를 하나씩
+   * 차례로 걸어서, 앞 지시가 문단을 끼우면 그 뒤 지시의 번호가 한 칸씩 밀린다.
+   * 그대로 보내면 엔터로 줄을 넣은 뒤 다른 줄을 지울 때 엉뚱한 줄이 지워지고,
+   * 각주·그림·링크도 한 줄 옆에 가서 붙는다.
+   */
+  const shiftParaRows = (list) => {
+    const marks = [];                    // 앞서 손댄 자리 — [원래 번호, 늘었나]
+    return list.map((o) => {
+      if (!PARA_ROW_OPS.has(o.op) || typeof o.row !== "number" || o.row < 0) return o;
+      let shift = 0;
+      for (const [at, grew] of marks) if (at < o.row) shift += grew ? 1 : -1;
+      const moved = { ...o, row: Math.max(0, o.row + shift) };
+      if (o.op === "insertPara") marks.push([o.row, true]);
+      else if (o.op === "deletePara") marks.push([o.row, false]);
+      return moved;
+    });
   };
 
   /** 자리 번호가 있는 지시를 ops 에 넣는다 */
@@ -3680,10 +4896,18 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     say(name + " 효과로 바꿨습니다 — 도형에 걸립니다.");
   };
   /** 고른 칸과 상관없는 명령 — 칸을 안 골랐어도 보내야 한다 */
-  const addOpFree = (op, text) => {
+  const addOpFree = (op, text, flag) => {
     snap();
     setOps((o) => [...o.filter((x) => !(x.op === op && x.sheet === part)),
-      { sheet: part, op, row: 0, col: 0, rows: 1, cols: 1, text, num: null, flag: null }]);
+      { sheet: part, op, row: 0, col: 0, rows: 1, cols: 1, text, num: null,
+        flag: flag === undefined ? null : flag }]);
+  };
+
+  /** 열 이름(A·BC…)을 0 부터 세는 번호로 */
+  const colIdx = (name) => {
+    let n = 0;
+    for (const ch of String(name).toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return Math.max(0, n - 1);
   };
 
   /* ── 도형 다루기 ── */
@@ -3702,6 +4926,29 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   const [hanjaAsk, setHanjaAsk] = useState(null);        // 한글/한자 변환 창
   const [spellAsk, setSpellAsk] = useState(null);        // 맞춤법 검사 결과 창
   const [listAsk, setListAsk] = useState(null);          // 드롭다운 목록에서 고르기
+
+  /* 창은 무엇이든 Esc 로 닫힌다 — 엑셀과 같다 */
+  const closers = [
+    [spellAsk, setSpellAsk], [hanjaAsk, setHanjaAsk], [tableAsk, setTableAsk],
+    [sortAsk, setSortAsk], [cellAsk, setCellAsk], [listAsk, setListAsk],
+    [sizeAsk, setSizeAsk], [customColors, setCustomColors], [customFont, setCustomFont],
+  ];
+  const anyAsk = closers.some(([v]) => v !== null && v !== undefined && v !== false);
+  useEffect(() => {
+    if (!anyAsk) return;
+    const on = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault(); e.stopPropagation();
+      /* 맨 나중에 뜬 것 하나만 닫는다 — 여러 개가 겹쳐 있어도 한 번에 하나씩 */
+      for (let i = closers.length - 1; i >= 0; i--) {
+        const [v, set] = closers[i];
+        if (v !== null && v !== undefined && v !== false) { set(null); return; }
+      }
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [anyAsk, spellAsk, hanjaAsk, tableAsk, sortAsk, cellAsk, listAsk, customColors, customFont, sizeAsk]);
+
   const [findAsk, setFindAsk] = useState(null);          // 찾기 및 바꾸기 창 ("find" | "rep")
   const [findQ, setFindQ] = useState({ from: "", to: "", scope: "sheet", dir: "row", look: "formula",
     cases: false, whole: false, width: false, opt: true, fmtFind: {}, fmtRep: {} });
@@ -3823,6 +5070,20 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     }
     return out;
   };
+  /* 찾은 자리를 저장할 때 쓰는 이름.
+     엑셀은 「시트:행:열」, 워드는 「p:0」·「t:0:1:2」 그대로다 — key() 와 같은 규칙이어야
+     한다. 엑셀 방식으로만 만들면 워드에서 바꾼 것이 화면에도 파일에도 안 들어간다. */
+  const hitKey = (h) => (isExcel ? h.pi + ":" + h.a : h.a);
+  /* 워드는 지금 적힌 글자가 화면(DOM)에 있다 — 거기도 같이 바꿔야 사람 눈에 보이고,
+     저장할 때 그 문단의 조각도 새 글자로 따라간다. */
+  const swapOnScreen = (a, v) => {
+    if (doc?.type !== "word") return;
+    const el = paraRefs.current[a];
+    if (!el || el.textContent === v) return;
+    el.textContent = v;
+    touchPara(a);
+    setWordDirty((x) => x + 1);
+  };
   const doReplace = (q) => {
     if (!q.from && !hasFmt(q.fmtFind) ) { say("찾을 내용이나 서식을 정하세요.", true); return; }
     const hits = findHits(q);
@@ -3831,7 +5092,8 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     snap();
     if (q.from) {
       const v = swapIn(lookAt(here.pi, here.a, q.look), q);
-      setEdits((e) => ({ ...e, [here.pi + ":" + here.a]: v }));
+      setEdits((e) => ({ ...e, [hitKey(here)]: v }));
+      swapOnScreen(here.a, v);
     }
     if (hasFmt(q.fmtRep)) applyFmt([here], q.fmtRep);
     say(`${cellRef(here.a)} 를 바꿨습니다.`);
@@ -3843,16 +5105,22 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     if (!hits.length) { say(`찾는 내용이 없습니다 — 「${q.from}」`, true); return { list: [] }; }
     snap();
     const done = [];
+    // 바꾼 뒤의 글자를 먼저 다 구해 둔다 — 화면을 고친 다음에 다시 구하면 두 번 바뀐다
+    const next = q.from ? hits.map((h) => [h, swapIn(lookAt(h.pi, h.a, q.look), q)]) : [];
     if (q.from) {
       setEdits((e) => {
         const n = { ...e };
-        for (const h of hits) n[h.pi + ":" + h.a] = swapIn(lookAt(h.pi, h.a, q.look), q);
+        for (const [h, v] of next) n[hitKey(h)] = v;
         return n;
       });
+      for (const [h, v] of next) swapOnScreen(h.a, v);
     }
     if (hasFmt(q.fmtRep)) applyFmt(hits, q.fmtRep);
-    for (const h of hits) done.push({ ref: cellRef(h.a), sheet: doc.parts[h.pi].name,
-      text: q.from ? swapIn(lookAt(h.pi, h.a, q.look), q) : String(lookAt(h.pi, h.a, q.look)), go: () => goHit(h) });
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      done.push({ ref: cellRef(h.a), sheet: doc.parts[h.pi].name,
+        text: q.from ? next[i][1] : String(lookAt(h.pi, h.a, q.look)), go: () => goHit(h) });
+    }
     say(`${hits.length}개를 바꿨습니다${hasFmt(q.fmtRep) ? " — 서식도 입혔습니다." : "."}`);
     return { list: done };
   };
@@ -3860,7 +5128,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   /** 찾은 칸들에 서식을 입힌다 */
   const applyFmt = (list, fmt) => setStyles((st) => {
     const n = { ...st };
-    for (const h of list) n[h.pi + ":" + h.a] = { ...(n[h.pi + ":" + h.a] || {}), ...fmt };
+    for (const h of list) n[hitKey(h)] = { ...(n[hitKey(h)] || {}), ...fmt };
     return n;
   });
   /** 엑셀의 「셀에서 서식 선택」 — 창을 잠깐 감추고 다음에 누른 칸의 꾸밈을 가져온다 */
@@ -4150,6 +5418,19 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     { i: "♿", t: "대체 텍스트 보기…", act: "altText" },
     { i: "✖", t: "삭제", act: "shapeDel" },
   ];
+  /** 슬라이드 글상자에 오른쪽 단추를 눌렀을 때 — 파워포인트의 도형 메뉴를 추렸다 */
+  const SLIDE_BOX_MENU = [
+    { i: "✂", t: "잘라내기", act: "cut" },
+    { i: "⧉", t: "복사", act: "copy" },
+    { sep: true },
+    { i: "⬆", t: "맨 앞으로 가져오기", act: "zTop" },
+    { i: "⬇", t: "맨 뒤로 보내기", act: "zBottom" },
+    { sep: true },
+    { i: "🎨", t: "도형 채우기", act: "shapeFill" },
+    { i: "⚙", t: "개체 서식...", act: "shapeFormatDlg" },
+    { sep: true },
+    { i: "✖", t: "삭제", act: "delTextBox" },
+  ];
   const openCtx = (e, items) => {
     e.preventDefault();
     /* 화면 아래·오른쪽으로 넘치면 접어 올린다 — 안 그러면 끝 항목을 못 누른다 */
@@ -4208,7 +5489,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
          「전산팀」만 굵게 한 것을 지키려면 글자만으로는 모자란다 */
       const wordRuns = doc.type === "word" ? collectRuns() : null;
       const r = await api.post(`/api/doc/${id}/edit`,
-        { changes: edits, styles, ops: [...ops, ...shapeOps(), ...tableOps], runs: wordRuns });
+        { changes: edits, styles,
+          // 문단 번호를 서버가 보는 번호로 옮기고, 화면이 들고 있던 orig* 는 뗀다
+          ops: shiftParaRows([...ops, ...shapeOps(), ...tableOps])
+            .map(({ orig, origSheet, origRow, ...o }) => o),
+          runs: wordRuns });
       say(`${r.changed}군데 저장했습니다. 원본 형식 그대로입니다.`);
       setEdits({}); setStyles({}); setOps([]); setShapes([]); setSelShape([]); setTables([]);
       setWordDirty(0); paraRefs.current = {}; touchedParas.current = new Set();
@@ -4217,7 +5502,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       const activeName = ops.findLast((op) => op.sheet === part && op.op === "renameSheet")?.text ?? doc.parts[part]?.name;
       const active = fresh.parts.findIndex((sheet) => sheet.name === activeName && sheet.visibility !== "HIDDEN" && sheet.visibility !== "VERY_HIDDEN");
       if (isExcel) setPart(active >= 0 ? active : Math.max(0, fresh.parts.findIndex((sheet) => !sheet.visibility || sheet.visibility === "VISIBLE")));
-      setDoc(fresh); setTheme(fresh.theme || null);
+      setDoc(fresh); setTheme(fresh.theme || null); pickUpTrans(fresh);
     } catch (e) {
       /* 무슨 일인지 모르면 고칠 수가 없다 — 빈 말 대신 까닭을 적는다 */
       say("저장하지 못했습니다 — " + (e?.message || e?.name || String(e)), true);
@@ -4567,6 +5852,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     textBox: () => {
       askText("텍스트 상자", "넣을 글(T):", "글상자", (t) => ACT.textBoxGo(t));
     },
+    /* 엑셀처럼 끌어서 크기를 정하는 글상자. addShape 는 SHAPES 에 있는 것만 받아서 따로 둔다 */
+    textBoxDraw: () => { setPending("textBox"); setSelShape([]);
+      say("시트 위에서 끌어 글상자 크기를 정하세요."); },
+    textBoxDrawV: () => { setPending("textBox"); setSelShape([]);
+      say("시트 위에서 끌어 크기를 정하세요 — 세로쓰기는 넣고 나서 「텍스트 방향」으로 바꿉니다."); },
     textBoxGo: (t) => {
       if (t == null) return;
       const id = "t" + Date.now();
@@ -4744,8 +6034,74 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     zoomSet: () => askNumBox("확대/축소", "배율(%):", String(zoom), (v) => { setZoom(v); addOp("zoom", { num: v }); }),
     zoomAsk: () => askNumBox("확대/축소", "배율(%):", String(zoom), (v) => setZoom(v)),
     zoom100: () => setZoom(100),
+    /* 슬라이드를 보이는 자리에 꽉 차게 — 파워포인트의 「창에 맞춤」 */
+    fitWin: () => {
+      const el = slideBox.current; const wrap = el && el.parentElement;
+      if (!wrap) { setZoom(100); say("슬라이드를 창에 맞췄습니다 — 100%."); return; }
+      const cs = getComputedStyle(wrap);
+      const availW = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      /* 판이 작으면 테두리가 내용만큼 줄어든다 — 쓸 수 있는 최대 높이로 재야 배율이 흔들리지 않는다 */
+      const capH = parseFloat(cs.maxHeight);
+      const outerH = Math.max(wrap.clientHeight, Number.isFinite(capH) ? capH : 0);
+      const availH = outerH - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      /* 판은 가로 840px 에 맞춰 짜여 있다. 그린 뒤 가로·세로 모두 자리 안에 들도록 배율을 고른다 */
+      const ratio = Number(doc?.ratio || 16 / 9);
+      if (!(availW > 0) || !(availH > 0)) { setZoom(100); say("슬라이드를 창에 맞췄습니다 — 100%."); return; }
+      const z = Math.max(20, Math.min(400, Math.floor(Math.min(availW, availH * ratio) / 840 * 100)));
+      setZoom(z); say("슬라이드를 창에 맞췄습니다 — " + z + "%.");
+    },
     grid: () => setShowGrid(!showGrid), head: () => setShowHead(!showHead), bar: () => setShowBar(!showBar),
-    gridPrint: () => addOp("gridPrint", { flag: true }),
+    gridPrint: () => { const next = !gridPrint;
+      setGridPrint(next); addOpFree("gridPrint", null, next);
+      say(next ? "눈금선을 함께 인쇄합니다." : "눈금선을 인쇄하지 않습니다."); },
+    /* 시트 옵션 › 제목 인쇄 — 행 번호·열 이름을 같이 찍는다 */
+    headPrint: () => { const next = !headPrint;
+      setHeadPrint(next); addOpFree("headPrint", null, next);
+      say(next ? "행 번호와 열 이름을 함께 인쇄합니다." : "행 번호와 열 이름을 인쇄하지 않습니다."); },
+
+    /* ── 페이지 레이아웃 › 크기 조정 ──
+     * 엑셀은 「너비·높이를 n 쪽에 맞춤」과 「배율 n%」가 서로를 끈다. 그대로 따른다. */
+    fitWidth: () => askBox("너비", [{ k: "n", label: "몇 쪽에 맞출까요(자동이면 0)", type: "num", value: "1" }],
+      (v) => { const n2 = Math.max(0, Math.min(10, Number(v.n) || 0));
+        queueSheet(part, "fitWidth", { num: n2, col: 0, rows: 1, cols: 1 });
+        setPageFit((q) => ({ ...q, w: n2, scale: 100 }));
+        say(n2 ? "너비를 " + n2 + "쪽에 맞춥니다." : "너비 맞춤을 껐습니다."); }),
+    fitHeight: () => askBox("높이", [{ k: "n", label: "몇 쪽에 맞출까요(자동이면 0)", type: "num", value: "1" }],
+      (v) => { const n2 = Math.max(0, Math.min(10, Number(v.n) || 0));
+        queueSheet(part, "fitHeight", { num: n2, col: 0, rows: 1, cols: 1 });
+        setPageFit((q) => ({ ...q, h: n2, scale: 100 }));
+        say(n2 ? "높이를 " + n2 + "쪽에 맞춥니다." : "높이 맞춤을 껐습니다."); }),
+    printScale: () => askBox("배율", [{ k: "n", label: "배율(%)", type: "num", value: String(pageFit.scale || 100) }],
+      (v) => { const n2 = Math.max(10, Math.min(400, Number(v.n) || 100));
+        queueSheet(part, "printScale", { num: n2, col: 0, rows: 1, cols: 1 });
+        setPageFit({ w: 0, h: 0, scale: n2 });
+        say("인쇄 배율을 " + n2 + "% 로 맞췄습니다 — 쪽 맞춤은 꺼집니다."); }),
+
+    /* ── 페이지 레이아웃 › 인쇄 제목 ── */
+    printTitles: () => askBox("인쇄 제목", [
+      { k: "rows", label: "반복할 행(예 1:1)", value: "1:1" },
+      { k: "cols", label: "반복할 열(예 A:A)", value: "" }],
+      (v) => {
+        let did = [];
+        const rr = String(v.rows || "").trim();
+        if (rr) { const m = /^(\d+):(\d+)$/.exec(rr);
+          if (!m) { say("행은 1:1 처럼 적어 주세요.", true); return; }
+          const r1 = Math.min(+m[1], +m[2]) - 1, r2 = Math.max(+m[1], +m[2]) - 1;
+          queueSheet(part, "repeatRows", { row: r1, rows: r2 - r1 + 1, col: 0, cols: 1 });
+          did.push(rr + " 행"); }
+        const cc = String(v.cols || "").trim();
+        if (cc) { const m = /^([A-Za-z]+):([A-Za-z]+)$/.exec(cc);
+          if (!m) { say("열은 A:A 처럼 적어 주세요.", true); return; }
+          const c1 = colIdx(m[1]), c2 = colIdx(m[2]);
+          queueSheet(part, "repeatCols", { row: 0, rows: 1, col: Math.min(c1, c2), cols: Math.abs(c2 - c1) + 1 });
+          did.push(cc + " 열"); }
+        say(did.length ? "쪽마다 " + did.join(" · ") + " 을(를) 되풀이해 찍습니다." : "되풀이할 것을 적어 주세요.");
+      }),
+
+    /* ── 페이지 레이아웃 › 배경 ──
+     * 엑셀의 시트 배경 그림은 화면 장식이라 인쇄되지 않고, POI 도 쓰지 못한다.
+     * 화면에만 깔고 그 사실을 알려 준다. */
+    sheetBg: () => bgRef.current?.click(),
     showFx: () => setShowFx(!showFx),
     headFoot: () => headerText(false),
     link: openLink,
@@ -4874,7 +6230,8 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     pivot: () => askText("피벗 테이블 만들기", "새 워크시트 이름(N):", "피벗",
       (t) => { addOp("pivot", { text: t || "피벗" }); say("피벗 시트를 만듭니다."); }),
     picture: () => pickFile(),
-    shape: () => addShape("rect"),
+    shapeOnSlide: () => artAdd("rect"),
+    shape: () => (doc?.type === "slides" ? ACT.shapeOnSlide() : addShape("rect")),
     wordArt: () => setStyle({ size: 28, bold: true, color: "#1B4EA8" }),
     signLine: () => { if (at) { setText(at, "______________________  (서명)", false); } },
     chart: () => makeChart("bar"), chartBar: () => makeChart("bar"),
@@ -4974,37 +6331,106 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     trackPrev: () => hopTrack(-1), trackNext: () => hopTrack(1),
     compareDoc: () => say("지금 고친 곳 " + track.list.length + "군데 — 원본과 다른 자리입니다."),
 
+    // PPT · 슬라이드
+    newSlide: () => slideAdd("titleBody"),
+    newSlideLayout: () => askBox("새 슬라이드", [{ k: "lay", label: "레이아웃", type: "radio", value: "titleBody",
+      options: Object.entries(SLIDE_LAYOUTS).map(([k2, v]) => [k2, v.t]) }], (v) => slideAdd(v.lay)),
+    slideLayout: () => askBox("슬라이드 레이아웃", [{ k: "lay", label: "레이아웃", type: "radio", value: "titleBody",
+      options: Object.entries(SLIDE_LAYOUTS).map(([k2, v]) => [k2, v.t]) }],
+      (v) => { relayout(v.lay); }),
+    dupSlide: () => slideDup(),
+    delSlide: () => slideDel(),
+    slideUp: () => slideMove(-1),
+    slideDown: () => slideMove(1),
+    addTextBox: () => boxAdd(),
+    delTextBox: () => boxDel(),
+    slideReset: () => { relayout("titleBody"); },
+
     // PPT · 전환
     trNone: () => setMove("tr", ""), trPush: () => setMove("tr", "push"), trWipe: () => setMove("tr", "wipe"),
     trFade: () => setMove("tr", "fade"), trFly: () => setMove("tr", "fly"), trWheel: () => setMove("tr", "wheel"),
     trMorph: () => setMove("tr", "morph"),
-    trSound: () => say("소리는 이 데모에 넣지 않았습니다."),
-    trDuration: () => askNumBox("화면 전환", "기간(초):", "0.7", (v) => { if (v) { setShow((x) => ({ ...x, trMs: v * 1000 })); say(v + "초로 맞췄습니다."); } }),
+    trSound: () => askBox("전환 소리", [{ k: "v", label: "", type: "radio", value: "none",
+      options: [["none", "소리 없음"], ["click", "딸깍"], ["chime", "차임"], ["whoosh", "휙"]] }],
+      (v) => { setShow((x) => ({ ...x, sound: v.v === "none" ? "" : v.v }));
+        if (v.v !== "none") beep(v.v);
+        say(v.v === "none" ? "전환 소리를 껐습니다." : "넘길 때마다 «" + { click: "딸깍", chime: "차임", whoosh: "휙" }[v.v] + "» 소리를 냅니다."); }),
+    trDuration: () => askNumBox("화면 전환", "기간(초):", String((show.trMs || 700) / 1000), (v) => { if (v) {
+      setShow((x) => { const n = { ...x, trMs: v * 1000 }; keepTrans(n); return n; });
+      say(v + "초로 맞췄습니다."); } }),
     trDurationOld: () => { const v = 0; if (v) { setShow((x) => ({ ...x, trMs: v * 1000 })); say(v + "초로 맞췄습니다."); } },
-    trAll: () => { setShow((x) => ({ ...x, trAll: true })); say("모든 슬라이드에 같은 전환을 걸었습니다."); },
-    trOnClick: () => { setShow((x) => ({ ...x, auto: 0 })); say("누를 때 넘어갑니다."); },
-    trAfter: () => askNumBox("화면 전환", "다음 시간 후(F):", "3", (v) => { if (v) { setShow((x) => ({ ...x, auto: v * 1000 })); say(v + "초마다 넘깁니다."); } }),
+    trAll: () => { setShow((x) => { const n = {}; (doc?.parts || []).forEach((_, i) => { n[i] = x.tr || ""; });
+      return { ...x, trBy: n }; });
+      setOps((list) => [...list.filter((o) => o.op !== "setTrans"),
+        ...(doc?.parts || []).map((_, i) => transOp(i, show.tr || "", show))]);
+      say("모든 슬라이드에 «" + (show.tr || "없음") + "» 전환을 걸었습니다."); },
+    trOnClick: () => { setShow((x) => { const n = { ...x, auto: 0 }; keepTrans(n); return n; });
+      say("누를 때 넘어갑니다."); },
+    trAfter: () => askNumBox("화면 전환", "다음 시간 후(F):", String((show.auto || 3000) / 1000), (v) => { if (v) {
+      setShow((x) => { const n = { ...x, auto: v * 1000 }; keepTrans(n); return n; });
+      say(v + "초마다 넘깁니다."); } }),
     trAfterOld: () => { const v = 0; if (v) { setShow((x) => ({ ...x, auto: v * 1000 })); say(v + "초마다 넘깁니다."); } },
 
     // PPT · 애니메이션
-    animPreview: () => { setShow((x) => ({ ...x, preview: Date.now() })); say("이 슬라이드의 움직임을 한 번 보여 줍니다."); },
+    animPreview: () => {
+      const any = (doc?.parts?.[part]?.cells || []).some((c) => (show.animBy || {})[c.at]);
+      if (!any) { say("이 슬라이드에는 움직임이 없습니다.", true); return; }
+      setPvRun((n) => n + 1);
+      say("이 슬라이드의 움직임을 한 번 보여 줍니다.");
+    },
     animNone: () => setMove("anim", ""), animAppear: () => setMove("anim", "appear"),
     animFade: () => setMove("anim", "fade"), animFly: () => setMove("anim", "fly"),
     animZoom: () => setMove("anim", "zoom"), animSpin: () => setMove("anim", "spin"),
-    animOption: () => askBox("효과 옵션", [{ k: "v", label: "방향", type: "radio", value: "1",
-      options: [["1", "왼쪽에서"], ["2", "오른쪽에서"], ["3", "위에서"], ["4", "아래에서"]] }],
-      (v) => { setShow((x) => ({ ...x, from: v.v })); say("방향을 바꿨습니다."); }),
+    /* 효과 옵션 — 움직임이 어느 쪽에서 들어올지. 고른 글상자에 적혀 파일에도 남는다 */
+    animOption: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+      const now = timeOf(at).f;
+      const NO = { left: "1", right: "2", top: "3", bottom: "4" };
+      askBox("효과 옵션", [{ k: "v", label: "방향", type: "radio", value: NO[now] || "4",
+        options: [["1", "왼쪽에서"], ["2", "오른쪽에서"], ["3", "위에서"], ["4", "아래에서"]] }],
+        (v) => { const f = { 1: "left", 2: "right", 3: "top", 4: "bottom" }[v.v] || "bottom";
+          const t = putAnimTime(at, { f });
+          keepAnim(at, (show.animBy || {})[at], t);
+          say({ left: "왼쪽", right: "오른쪽", top: "위", bottom: "아래" }[f] + "에서 들어옵니다."); }); },
     animAdd: () => { if (!at) { say("먼저 고르세요.", true); return; } setShow((x) => ({ ...x, seq: [...(x.seq || []), at] })); say("차례 " + ((show.seq || []).length + 1) + "번으로 넣었습니다."); },
     animPane: () => { setPanel(true); say("오른쪽 창에 움직임 차례 " + ((show.seq || []).length) + "개를 폈습니다."); },
-    animPainter: () => say(copiedAnim ? "복사한 움직임을 이 자리에 입혔습니다." : "먼저 움직임이 걸린 것을 고르세요."),
-    animTrigger: () => say("무엇을 누를 때 움직일지는 이 데모에 넣지 않았습니다."),
-    animStart: () => askBox("시작", [{ k: "v", label: "", type: "radio", value: "1",
-      options: [["1", "클릭할 때"], ["2", "이전 효과와 함께"], ["3", "이전 효과 다음에"]] }],
-      () => say("시작 방법을 바꿨습니다.")),
-    animDuration: () => askNumBox("애니메이션", "재생 시간(N):", "0.5", (v) => { if (v) { setShow((x) => ({ ...x, animMs: v * 1000 })); say(v + "초로 맞췄습니다."); } }),
-    animDurationOld: () => { const v = 0; if (v) { setShow((x) => ({ ...x, animMs: v * 1000 })); say(v + "초로 맞췄습니다."); } },
-    animDelay: () => askNumBox("애니메이션", "지연(Y):", "0", (v) => { setShow((x) => ({ ...x, delayMs: v * 1000 })); say(v + "초 뒤에 움직입니다."); }),
-    animDelayOld: () => { const v = 0; if (v !== null) { setShow((x) => ({ ...x, delayMs: v * 1000 })); say(v + "초 뒤에 움직입니다."); } },
+    animPainter: () => {
+      if (copiedAnim) { setCopiedAnim(null); say("담아 둔 움직임을 버렸습니다."); return; }
+      if (!at) { say("먼저 움직임이 걸린 글상자를 고르세요.", true); return; }
+      const kind = (show.animBy || {})[at];
+      if (!kind) { say("이 글상자에는 걸린 움직임이 없습니다.", true); return; }
+      setCopiedAnim({ kind, from: at });
+      say("움직임을 담았습니다 — 입힐 글상자를 누르세요.");
+    },
+    animTrigger: () => {
+      if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+      setShow((x) => { const t = new Set(x.trigger || []);
+        t.has(at) ? t.delete(at) : t.add(at);
+        return { ...x, trigger: [...t] }; });
+      say((show.trigger || []).includes(at)
+        ? "저절로 움직입니다."
+        : "발표 중에 이 글상자를 눌러야 움직입니다.");
+    },
+    /* 시작 — 고른 글상자의 움직임에 적고 파일에도 남긴다 */
+    animStart: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+      const now = timeOf(at);
+      askBox("시작", [{ k: "v", label: "", type: "radio",
+        value: now.s === "with" ? "2" : now.s === "after" ? "3" : "1",
+        options: [["1", "클릭할 때"], ["2", "이전 효과와 함께"], ["3", "이전 효과 다음"]] }],
+        (v) => { const how = v.v === "2" ? "with" : v.v === "3" ? "after" : "click";
+          const t = putAnimTime(at, { s: how });
+          keepAnim(at, (show.animBy || {})[at], t);
+          say(how === "with" ? "이전 효과와 함께 움직입니다."
+            : how === "after" ? "이전 효과 다음에 움직입니다." : "누를 때 움직입니다."); }); },
+    animDuration: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+      askNumBox("애니메이션", "재생 시간(N):", String(timeOf(at).ms / 1000), (v) => { if (v) {
+        const t = putAnimTime(at, { ms: Math.round(v * 1000) });
+        keepAnim(at, (show.animBy || {})[at], t);
+        say(v + "초로 맞추었습니다."); } }); },
+    animDelay: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+      askNumBox("애니메이션", "지연(Y):", String(timeOf(at).d / 1000), (v) => {
+        const t = putAnimTime(at, { d: Math.round((v || 0) * 1000) });
+        keepAnim(at, (show.animBy || {})[at], t);
+        say((v || 0) + "초 뒤에 움직입니다."); }); },
     animUp: () => hopSeq(-1), animDown: () => hopSeq(1),
 
     // PPT · 슬라이드 쇼
@@ -5014,10 +6440,24 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     showSetup: () => askBox("쇼 설정", [{ k: "v", label: "", type: "radio", value: "1",
       options: [["1", "발표자가 진행(전체 화면)"], ["2", "저절로 넘김"]] }],
       (v) => { setShow((x) => ({ ...x, auto: v.v === "2" ? 3000 : 0 })); say("설정을 바꿨습니다."); }),
-    showHide: () => { setShow((x) => { const h = new Set(x.hidden || []); h.has(part) ? h.delete(part) : h.add(part); return { ...x, hidden: [...h] }; }); say("이 슬라이드를 보일지 말지 바꿨습니다."); },
-    showRehearse: () => { setShow((x) => ({ ...x, rehearse: Date.now() })); say("시간 재기를 시작했습니다."); },
-    showRecord: () => say("녹화는 이 데모에 넣지 않았습니다."),
-    showNarration: () => say("설명 소리는 이 데모에 넣지 않았습니다."),
+    /* 숨김은 파일에도 남아야 한다 — 파워포인트는 <p:sld show="0"> 으로 적는다 */
+    showHide: () => {
+      const want = !(show.hidden || []).includes(part);
+      setShow((x) => { const h = new Set(x.hidden || []);
+        want ? h.add(part) : h.delete(part); return { ...x, hidden: [...h] }; });
+      setOps((list) => [...list.filter((o) => !(o.op === "sldHide" && o.sheet === part)),
+        { sheet: part, op: "sldHide", row: 0, col: 0, rows: 0, cols: 0, text: null, num: null, flag: want }]);
+      say(want ? (part + 1) + "번 슬라이드를 쇼에서 건너뜁니다." : (part + 1) + "번 슬라이드를 다시 보여 줍니다.");
+    },
+    /* 시간 재기 — 쇼를 처음부터 틀고 장마다 머문 시간을 잰다. 끝내면 그 시간을 쓸지 묻는다 */
+    showRehearse: () => {
+      setRehearse({ from: Date.now(), secs: {} });
+      setPart(0);
+      setShow((x) => ({ ...x, on: true }));
+      say("시간 재기를 시작했습니다 — 끝내면 잰 시간을 쓸지 묻습니다.");
+    },
+    showRecord: () => recordToggle(),
+    showNarration: () => narrationPlay(),
     showMonitor: () => say("모니터 " + (window.screen?.isExtended ? "여러 대" : "한 대") + "입니다."),
     showPresenter: () => { setShow((x) => ({ ...x, presenter: !x.presenter })); say("발표자 보기를 바꿨습니다."); },
 
@@ -5030,7 +6470,10 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     help: () => say("리본에서 단추를 누르면 고른 칸에 바로 들어갑니다. 저장은 원본 형식 그대로입니다."),
     feedback: () => askBox("의견 보내기", [{ k: "v", label: "", type: "area", value: "" }],
       (v) => { if (v.v) say("의견을 받았습니다. 고맙습니다."); }, { w: 420 }),
-    whatsNew: () => say("새로 들어온 것: 피벗 · 스파크라인 · 조사식 창 · 매크로 기록"),
+    // 워드 화면에서 엑셀 기능 이름을 읽어 주면 안 된다
+    whatsNew: () => say(doc.type === "word"
+      ? "새로 들어온 것: 문자 테두리·음영 · 글자 간격 · 표 쪼개기 · 변경 내용 추적"
+      : "새로 들어온 것: 피벗 · 스파크라인 · 조사식 창 · 매크로 기록"),
 
     // 홈 · 셀 (엑셀처럼 삽입 / 삭제 / 서식 세 단추)
     cellInsert: () => setCellAsk("insert"),
@@ -5099,7 +6542,12 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       setHidCol((m) => ({ ...m, [part + ":" + i]: true })); addOp("hideCol", { col: i, cols: 1 }); },
     rowHeightHere: () => setSizeAsk({ kind: "row", i: headPick.current?.i ?? rc(at || "0:0")[0] }),
     colWidthHere: () => setSizeAsk({ kind: "col", i: headPick.current?.i ?? rc(at || "0:0")[1] }),
-    insertAsk: () => setCellAsk("insert"),
+    insertAsk: () => (doc?.type === "slides"
+      ? askBox("표 삽입", [{ k: "r", label: "줄 수(R):", type: "num", value: "3" },
+                           { k: "c", label: "칸 수(C):", type: "num", value: "3" }],
+          (v) => tableAdd(Math.max(1, Math.min(20, Number(v.r) || 3)),
+                          Math.max(1, Math.min(12, Number(v.c) || 3))))
+      : setCellAsk("insert")),
     deleteAsk: () => setCellAsk("delete"),
     pickFromList: () => {
       if (!at) { say("칸을 고르세요.", true); return; }
@@ -5114,7 +6562,14 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     },
     rowHeight: () => setSizeAsk({ kind: "row", i: rc(at || "0:0")[0] }),
     colWidth: () => setSizeAsk({ kind: "col", i: rc(at || "0:0")[1] }),
-    clearFmt: () => setStyle({ fill: "none", color: "none", border: "none", bold: false, italic: false, underline: false }),
+    /* 워드에는 fill·border 가 없다 — 그 이름으로 보내면 서버가 그냥 버린다.
+       워드가 지우는 것은 글자 꾸밈과 문단 꾸밈이다. */
+    clearFmt: () => setStyle(doc.type === "word"
+      ? { color: "none", bold: false, italic: false, underline: false, strike: false,
+          highlight: "none", vertAlign: "none", spacing: 0,
+          charBorder: false, charShade: "none",
+          shade: "none", paraBorder: "", styleName: "none", listFmt: "none" }
+      : { fill: "none", color: "none", border: "none", bold: false, italic: false, underline: false }),
     condClearSel: () => ACT.cfClear(),
     condClearAll: () => { setStyles((m) => { const n = { ...m };
         for (const k2 of Object.keys(n)) n[k2] = { ...n[k2], bar: null, icon: null };
@@ -5202,12 +6657,374 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
   };
   // 함수 묶음 단추들
   for (const g of Object.keys(FUNCS)) ACT["fn" + g] = () => putFunc(g);
+  /* PPT 전환·애니메이션 갤러리 — 파워포인트에 있는 이름 그대로 */
+  for (const [k] of TRANSITIONS) ACT["tr:" + k] = () => setMove("tr", k === "none" ? "" : k);
+  for (const [k] of ANIMATIONS) ACT["anim:" + k] = () => setMove("anim", k === "none" ? "" : k);
   for (const [k, n] of Object.entries({ tcOffice: "Office", tc2013: "Office 2013 - 2022", tc2007: "Office 2007 - 2010",
     tcGray: "회색조", tcBlue: "파랑", tcGreen: "녹색", tcYellow: "노랑", tcOrange: "주황", tcRed: "빨강", tcPurple: "보라" }))
     ACT[k] = () => putColors(n, THEME_SETS[n]);
   for (const f of ["맑은 고딕", "돋움", "Cambria", "Garamond"]) ACT["tf" + f] = () => putFonts(f);
   for (const e of ["Office", "낡은 질감", "넓기", "리플렛", "반사", "광택"]) ACT["te" + e] = () => putEffect(e);
   for (const [k, v] of Object.entries({"원 면적":"A = πr²","이항 정리":"(x+a)ⁿ = Σ C(n,k)·xᵏ·aⁿ⁻ᵏ","합계 전개식":"1 + 2 + ⋯ + n = n(n+1)/2","푸리에 급수":"f(x) = a₀ + Σ (aₙ cos nx + bₙ sin nx)","피타고라스의 정리":"a² + b² = c²","근의 공식":"x = (−b ± √(b²−4ac)) / 2a","테일러 전개식":"f(x) = Σ f⁽ⁿ⁾(a)(x−a)ⁿ/n!","삼각 함수 1":"sin²θ + cos²θ = 1"})) ACT["eq" + k] = () => { if (at) setText(at, v, false); else say("칸을 고르세요.", true); };
+
+  /* ─────────────────────────────────────────────────────────────────────
+   * PPT — 파워포인트 리본에 있는 나머지 기능들.
+   *
+   * 파일에 담기는 것과 화면에서만 도는 것이 섞여 있다. 파일에 못 담는 것은
+   * 누를 때 그렇다고 말해 준다(POI 가 그 부분을 쓰지 못한다).
+   * ───────────────────────────────────────────────────────────────────── */
+  if (doc.type === "slides") {
+    /** 슬라이드 바탕을 칠하고 저장 지시도 남긴다. where 가 비면 모든 장 */
+    const paintBg = (color, where) => {
+      const list = where === undefined ? (doc.parts || []).map((_, i) => i) : [where];
+      setBgBy((q) => { const n = { ...q }; list.forEach((i) => { n[i] = color || ""; }); return n; });
+      setOps((old2) => [...old2.filter((o) => !(o.op === "slideBg" && list.includes(o.sheet))),
+        ...list.map((i) => ({ sheet: i, op: "slideBg", row: 0, col: 0, rows: 0, cols: 0,
+          text: color || "", num: null, flag: null }))]);
+    };
+    /* 삽입 › 머리글/바닥글 — 파워포인트에는 머리글이 없고 바닥글·번호·날짜만 있다 */
+    const footDlg = (preNum, preDate) => askBox("머리글/바닥글", [
+      { k: "date", label: "", type: "check", text: "날짜 및 시간(D)", value: !!preDate },
+      { k: "num", label: "", type: "check", text: "슬라이드 번호(N)", value: !!preNum },
+      { k: "foot", label: "바닥글(F):", type: "text", value: "" },
+      { k: "all", label: "", type: "check", text: "모두 적용(Y)", value: true }],
+      (v) => {
+        const where = v.all ? (doc.parts || []).map((_, i) => i) : [part];
+        setOps((old2) => [...old2.filter((o) => !(o.op === "sldFoot" && where.includes(o.sheet))),
+          ...where.map((i) => ({ sheet: i, op: "sldFoot", row: 0, col: 0, rows: 0, cols: 0,
+            text: v.foot || "", num: v.date ? 1 : 0, flag: !!v.num }))]);
+        say(v.all ? "모든 슬라이드에 넣습니다." : (part + 1) + "번 슬라이드에 넣습니다.");
+      });
+    ACT.headFoot = () => footDlg(false, false);
+    /* 삽입 › 슬라이드 번호·날짜 — 파워포인트도 같은 창을 열고, 글자가 아니라 바뀔는 칸을 넣는다 */
+    ACT.slideNumberIns = () => footDlg(true, false);
+    ACT.dateTimeIns = () => footDlg(false, true);
+
+    /* 디자인 › 배경 서식 — 고른 글상자가 아니라 이 슬라이드 바탕을 칠한다 */
+    ACT.bgColor = () => pickColor("배경 서식", bgBy[part] || null, (c) => {
+      paintBg(c, part);
+      say(c ? (part + 1) + "번 슬라이드 바탕을 칠했습니다." : "바탕을 마스터 것으로 되돌렸습니다.");
+    });
+    /* 디자인 › 슬라이드 크기 — 용지가 아니라 화면 비율을 고른다 */
+    ACT.paper = () => askBox("슬라이드 크기", [{ k: "v", label: "크기(S):", type: "select",
+      value: Number(doc.ratio || 16 / 9) >= 1.6 ? "w" : "s",
+      options: [["w", "와이드스크린(16:9)"], ["s", "표준(4:3)"]] }],
+      (v) => {
+        const wide = v.v === "w";
+        setDoc((d) => ({ ...d, ratio: wide ? 16 / 9 : 4 / 3 }));
+        setOps((list) => [...list.filter((o) => o.op !== "sldSize"),
+          { sheet: 0, op: "sldSize", row: 0, col: 0, rows: 0, cols: 0, text: null,
+            num: wide ? 16 / 9 : 4 / 3, flag: null }]);
+        say(wide ? "와이드스크린(16:9)으로 바꿔습니다." : "표준(4:3)으로 바꿔습니다.");
+      });
+    const needBox = () => { if (!at) { say("먼저 글상자를 고르세요.", true); return false; } return true; };
+    /** 지금 글상자의 글을 줄 단위로 손본다 */
+    const perLine = (fn) => {
+      if (!needBox()) return;
+      const was = String(textOf(at) ?? "");
+      setText(at, was.split("\n").map(fn).join("\n"), false);
+    };
+    const cells = () => doc.parts[part]?.cells || [];
+
+    Object.assign(ACT, {
+      /* ── 클립보드 ── */
+      clipboardPane: () => { setPanel(true);
+        say(clip.current && clip.current.length ? "오른쪽 창에 복사해 둔 것을 폈습니다." : "복사해 둔 것이 없습니다."); },
+
+      /* ── 구역(파일에는 안 담긴다 — POI 가 구역을 못 쓴다) ── */
+      sectionAdd: () => askText("구역 추가", "구역 이름(N):", "제목 없는 구역", (v) => {
+        if (!v) return;
+        setSections((q) => ({ ...q, [part]: v }));
+        say((part + 1) + "번 슬라이드부터 «" + v + "» 구역입니다 — 화면에서만 묶어 보여 줍니다.");
+      }),
+      sectionRename: () => {
+        const here = Object.keys(sections).map(Number).filter((i) => i <= part).sort((a2, b2) => b2 - a2)[0];
+        if (here === undefined) { say("이 자리에는 구역이 없습니다.", true); return; }
+        askText("구역 이름 바꾸기", "구역 이름(N):", sections[here], (v) => {
+          if (!v) return; setSections((q) => ({ ...q, [here]: v })); say("구역 이름을 바꿨습니다."); });
+      },
+      sectionDel: () => {
+        const here = Object.keys(sections).map(Number).filter((i) => i <= part).sort((a2, b2) => b2 - a2)[0];
+        if (here === undefined) { say("이 자리에는 구역이 없습니다.", true); return; }
+        setSections((q) => { const n = { ...q }; delete n[here]; return n; });
+        say("구역을 없앴습니다 — 슬라이드는 그대로입니다.");
+      },
+      sectionCollapse: () => { setSectionShut(true); say("구역을 모두 접었습니다."); },
+      sectionExpand: () => { setSectionShut(false); say("구역을 모두 폈습니다."); },
+
+      /* ── 글꼴 ── */
+      charSpace: () => askBox("문자 간격", [{ k: "v", label: "", type: "radio", value: "0",
+        options: [["-1", "좁게"], ["0", "표준"], ["1", "넓게"], ["2", "아주 넓게"]] }],
+        (v) => setStyle({ spacing: Number(v.v) })),
+      fontDlg: () => askBox("글꼴", [
+        { k: "font", label: "글꼴(F):", value: styleOf(at || "")?.font || "맑은 고딕" },
+        { k: "size", label: "크기(S):", type: "num", value: String(styleOf(at || "")?.size || 18) },
+        { k: "color", label: "글꼴 색(C):", value: styleOf(at || "")?.color || "#1f2430" },
+        { k: "bold", label: "굵게(B)", type: "check" },
+        { k: "italic", label: "기울임꼴(I)", type: "check" },
+        { k: "underline", label: "밑줄(U)", type: "check" }],
+        (v) => setStyle({ font: v.font || undefined, size: Number(v.size) || undefined,
+          color: v.color || undefined, bold: !!v.bold, italic: !!v.italic, underline: !!v.underline })),
+
+      /* ── 단락 ── */
+      bullets: () => perLine((l) => (l.trim() === "" ? l : /^[•▪-]\s/.test(l) ? l.replace(/^[•▪-]\s/, "") : "• " + l)),
+      numbering: () => { if (!needBox()) return;
+        const was = String(textOf(at) ?? "").split("\n");
+        const had = was.some((l) => /^\d+\.\s/.test(l));
+        let i = 0;
+        setText(at, was.map((l) => (l.trim() === "" ? l
+          : had ? l.replace(/^\d+\.\s/, "") : ++i + ". " + l)).join("\n"), false); },
+      alignDist: () => setStyle({ align: "dist" }),
+      textColumns: () => askBox("단", [{ k: "n", label: "단 수(N):", type: "num", value: "2" }],
+        (v) => { const n2 = Math.max(1, Math.min(4, Number(v.n) || 2));
+          setStyle({ cols: n2 });
+          say(n2 > 1
+            ? n2 + "단으로 나눕니다 — 고치는 중에는 한 줄로 보이고, 슬라이드 쇼와 저장한 파일에서 나뉩니다."
+            : "단 나누기를 풀었습니다."); }),
+      textVAlign: () => askBox("텍스트 맞춤", [{ k: "v", label: "", type: "radio", value: "top",
+        options: [["top", "위쪽"], ["middle", "중간"], ["bottom", "아래쪽"]] }],
+        (v) => setStyle({ valign: v.v })),
+      toSmartArt: () => { if (!needBox()) return;
+        const lines = String(textOf(at) ?? "").split("\n").map((l) => l.replace(/^([•▪-]|\d+\.)\s*/, "").trim()).filter(Boolean);
+        if (!lines.length) { say("바꿀 글이 없습니다.", true); return; }
+        const b = cellMap[at]?.box || { x: 6, y: 24, w: 88, h: 60 };
+        const h = Math.max(6, (b.h - (lines.length - 1) * 2) / lines.length);
+        lines.forEach((t2, i) => boxAdd({ x: b.x, y: b.y + i * (h + 2), w: b.w, h },
+          { align: "center", fill: "#DCE8F8", size: 16 }, t2));
+        say(lines.length + "줄을 그림 목록으로 바꿨습니다."); },
+      paraDlg: () => askBox("단락", [
+        { k: "align", label: "맞춤(G):", type: "radio", value: "left",
+          options: [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]] },
+        { k: "ls", label: "줄 간격(N):", type: "num", value: "1" }],
+        (v) => setStyle({ align: v.align, lineSpacing: Number(v.ls) || 1 })),
+
+      /* ── 글자 그림자 ── 엑셀은 떠 있는 도형에 걸지만 슬라이드는 글상자에 건다 */
+      textShadow: () => setStyle({ tshadow: !styleOf(at || "")?.tshadow }),
+      /* ── 텍스트 방향 ── 세로쓰기 */
+      rotTxtVert: () => { const now = styleOf(at || "")?.vert;
+        setStyle({ vert: !now });
+        say(now ? "가로쓰기로 돌렸습니다." : "세로쓰기로 바꿨습니다."); },
+
+      /* ── 그리기 ──
+       * 엑셀의 「떠 있는 도형」이 아니라 슬라이드의 글상자·도형에 건다. */
+      shapeFill: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+        pickColor("도형 채우기", styleOf(at)?.fill || "", (c) => setStyle({ fill: c })); },
+      shapeLine: () => { if (!at) { say("먼저 글상자를 고르세요.", true); return; }
+        pickColor("도형 윤곽선", styleOf(at)?.edge || "", (c) => setStyle({ edge: c })); },
+      alignObjL: () => slideAlign("L"), alignObjC: () => slideAlign("C"), alignObjR: () => slideAlign("R"),
+      alignObjT: () => slideAlign("T"), alignObjM: () => slideAlign("M"), alignObjB: () => slideAlign("B"),
+      spreadObjH: () => slideSpread("H"), spreadObjV: () => slideSpread("V"),
+      zTop: () => slideZMove(1),
+      zBottom: () => slideZMove(-1),
+      shapeQuick: () => askBox("빠른 스타일", [{ k: "v", label: "", type: "radio", value: "1",
+        options: [["1", "옅은 파랑"], ["2", "진한 파랑"], ["3", "회색"], ["4", "테두리만"]] }], (v) => {
+        const set = { 1: { fill: "#DCE8F8", color: "#1f2430" }, 2: { fill: "#1B4EA8", color: "#ffffff" },
+          3: { fill: "#EEF1F5", color: "#1f2430" }, 4: { fill: "none", color: "#1f2430" } }[v.v];
+        setStyle(set); }),
+      shapeShadow: () => setStyle({ fx: "shadow" }),
+      shapeNoShadow: () => setStyle({ fx: "" }),
+      shapeReflect: () => setStyle({ fx: "reflect" }),
+      shapeGlow: () => setStyle({ fx: "glow" }),
+      shapeSoft: () => setStyle({ fx: "soft" }),
+      shapeNoEffect: () => setStyle({ fx: "" }),
+      shapeFormatDlg: () => { if (!needBox()) return;
+        const b = cellMap[at]?.box || { x: 10, y: 10, w: 40, h: 20 };
+        askBox("개체 서식", [
+          { k: "x", label: "가로 자리(%)", type: "num", value: String(Math.round(b.x)) },
+          { k: "y", label: "세로 자리(%)", type: "num", value: String(Math.round(b.y)) },
+          { k: "w", label: "너비(%)", type: "num", value: String(Math.round(b.w)) },
+          { k: "h", label: "높이(%)", type: "num", value: String(Math.round(b.h)) },
+          { k: "fill", label: "채우기 색", value: styleOf(at)?.fill || "" }],
+          (v) => { snap();
+            boxMoved(at, { x: Number(v.x) || 0, y: Number(v.y) || 0,
+              w: Math.max(4, Number(v.w) || 10), h: Math.max(3, Number(v.h) || 10) });
+            if (v.fill) setStyle({ fill: v.fill });
+            say("개체 서식을 바꿨습니다."); }); },
+
+      /* ── 편집 ── */
+      replaceAsk: () => ACT.find(),
+
+      /* ── 삽입 ── */
+      screenshot: async () => {
+        if (!navigator.mediaDevices?.getDisplayMedia) { say("이 브라우저는 화면을 못 가져옵니다.", true); return; }
+        try {
+          const st = await navigator.mediaDevices.getDisplayMedia({ video: true });
+          const v = document.createElement("video");
+          v.srcObject = st; await v.play();
+          await new Promise((r) => setTimeout(r, 400));
+          const cv = document.createElement("canvas");
+          cv.width = v.videoWidth; cv.height = v.videoHeight;
+          cv.getContext("2d").drawImage(v, 0, 0);
+          st.getTracks().forEach((t2) => t2.stop());
+          picAdd(cv.toDataURL("image/png"));
+        } catch { say("화면 가져오기를 그만두었습니다.", true); }
+      },
+      photoAlbum: () => { albumRef.current?.click(); },
+      photoAlbumNew: () => { albumRef.current?.click(); },
+      cameo: () => cameoToggle(),
+      cameoReset: () => { setCameoOn(false); say("카메오를 껐습니다."); },
+      iconIns: () => askBox("아이콘", [{ k: "v", label: "", type: "radio", value: "check",
+        options: Object.keys(ICONS).map((k2) => [k2, ICONS[k2].t]) }],
+        (v) => picAdd(ICONS[v.v].svg)),
+      model3d: () => say("3D 모델은 이 시연본에서 못 보여 줍니다 — 그림으로 넣으십시오.", true),
+      /* 파워포인트의 「확대/축소」는 대상 슬라이드의 모습을 작게 넣고, 발표 중에 누르면
+         그 슬라이드로 확대되며 넘어간다(Microsoft 지원 문서). 글상자 링크가 아니다. */
+      zoomLink: () => askBox("확대/축소", [
+        { k: "kind", label: "", type: "radio", value: "slide",
+          options: [["slide", "슬라이드 확대/축소"], ["section", "구역 확대/축소"], ["summary", "요약 확대/축소"]] },
+        { k: "n", label: "갈 슬라이드 번호(S):", type: "num", value: "1" }], (v) => {
+        if (v.kind === "summary") {
+          /* 요약 확대/축소 — 모든 슬라이드의 미리보기를 한 장에 늘어놓는다 */
+          const list = doc.parts.map((_, i) => i).filter((i) => i !== part);
+          if (!list.length) { say("요약할 다른 슬라이드가 없습니다.", true); return; }
+          const per = Math.min(4, list.length);
+          const w = Math.floor(88 / per) - 2;
+          list.slice(0, 8).forEach((si, k) => {
+            const row = Math.floor(k / per), col = k % per;
+            zoomAdd(si, { x: 6 + col * (w + 2), y: 30 + row * 30, w, h: 26 });
+          });
+          say("슬라이드 " + Math.min(8, list.length) + "장을 요약 확대/축소로 늘어놓았습니다.");
+          return;
+        }
+        const want = Math.max(1, Math.min(doc.parts.length, Number(v.n) || 1)) - 1;
+        zoomAdd(want, { x: 30, y: 32, w: 40, h: 34 });
+        say((want + 1) + "번 슬라이드의 확대/축소를 넣었습니다 — 발표 중에 누르면 그 슬라이드로 넘어갑니다.");
+      }),
+      actionSet: () => { if (!needBox()) return;
+        askBox("실행 설정", [{ k: "n", label: "누르면 갈 슬라이드(S):", type: "num", value: String(part + 1) }], (v) => {
+          const want = Math.max(1, Math.min(doc.parts.length, Number(v.n) || 1)) - 1;
+          setClicks((q) => ({ ...q, [at]: want }));
+          say("발표 중에 이 칸을 누르면 " + (want + 1) + "번으로 갑니다."); }); },
+      addTextBoxDraw: () => { setDrawBox(true); say("슬라이드 위에서 끌어 글상자 크기를 정하세요."); },
+      objectIns: () => say("다른 프로그램의 개체 넣기는 이 시연본에서 못 합니다 — 그림이나 표로 넣으십시오.", true),
+      equation: () => askBox("수식", [{ k: "v", label: "수식(E):", value: "a² + b² = c²" }],
+        (v) => { if (v.v) boxAdd({ x: 30, y: 45, w: 40, h: 12 }, { align: "center", size: 22 }, v.v); }),
+      audioFile: () => { audioRef.current?.click(); },
+      videoFile: () => { videoRef.current?.click(); },
+      videoCam: () => cameoToggle(),
+      screenRec: () => screenRecord(),
+
+      /* ── 차트 ── 슬라이드에는 칸 범위가 없어 값을 묻는다 */
+      chart: () => askBox("차트 삽입", [
+        { k: "kind", label: "갈래", type: "radio", value: "bar",
+          options: [["bar", "세로 막대형"], ["line", "꺾은선형"], ["pie", "원형"]] },
+        { k: "labels", label: "이름(쉼표로)", value: "1분기,2분기,3분기,4분기" },
+        { k: "values", label: "값(쉼표로)", value: "30,45,28,52" }], (v) => {
+        const labels = String(v.labels || "").split(",").map((x) => x.trim()).filter(Boolean);
+        const values = String(v.values || "").split(",").map((x) => Number(x.trim()) || 0);
+        if (!values.length) { say("값을 적어 주세요.", true); return; }
+        picAdd(chartPic(v.kind, labels, values), { x: 12, y: 22, w: 76, h: 62 });
+        say(`${{ bar: "세로 막대형", line: "꺾은선형", pie: "원형" }[v.kind]} 차트를 넣었습니다.`);
+      }),
+
+      /* ── SmartArt ── 글상자를 고르면 그 줄들을, 아니면 물어서 만든다 */
+      smartArt: () => {
+        const here = at && String(textOf(at) ?? "").split("\n")
+          .map((l) => l.replace(/^([•▪-]|\d+\.)\s*/, "").trim()).filter(Boolean);
+        if (here && here.length > 1) { ACT.toSmartArt(); return; }
+        askBox("SmartArt", [
+          { k: "kind", label: "갈래", type: "radio", value: "list",
+            options: [["list", "세로 목록"], ["proc", "가로 프로세스"]] },
+          { k: "items", label: "항목(쉼표로)", value: "계획,개발,시험,배포" }], (v) => {
+          const items = String(v.items || "").split(",").map((x) => x.trim()).filter(Boolean);
+          if (!items.length) { say("항목을 적어 주세요.", true); return; }
+          if (v.kind === "proc") {
+            const w = Math.floor(88 / items.length) - 2;
+            items.forEach((t, i) => artAdd2("arrow", { x: 6 + i * (w + 2), y: 40, w, h: 20 }, t));
+          } else {
+            const h = Math.min(16, Math.floor(60 / items.length));
+            items.forEach((t, i) => artAdd2("round", { x: 20, y: 24 + i * (h + 2), w: 60, h }, t));
+          }
+          say("SmartArt 로 " + items.length + "칸을 만들었습니다.");
+        });
+      },
+
+      /* ── 디자인 ── */
+      themeVariant: () => askBox("적용", [{ k: "v", label: "", type: "radio", value: "1",
+        options: [["1", "파랑"], ["2", "초록"], ["3", "주황"], ["4", "회색"]] }], (v) => {
+        const bg = { 1: "#EAF1FB", 2: "#EAF6EE", 3: "#FDF1E6", 4: "#F1F2F4" }[v.v];
+        paintBg(bg); say("모든 슬라이드 바탕을 바꿨습니다."); }),
+
+      /* ── 전환 ── */
+      trPreview: () => { setTrSpin(Date.now()); say("이 슬라이드의 전환을 한 번 보여 줍니다."); },
+      trGallery: () => say("오른쪽 ▾ 를 눌러 전환 효과를 고르세요."),
+      /* 효과 옵션 — 전환이 어느 쪽에서 들어올지. 이 슬라이드에 적혀 파일에도 남는다 */
+      trOption: () => {
+        const now = (show.trFromBy || {})[part] || "l";
+        askBox("효과 옵션", [{ k: "v", label: "방향", type: "radio", value: now,
+          options: [["l", "왼쪽에서"], ["r", "오른쪽에서"], ["u", "위에서"], ["d", "아래에서"]] }],
+          (v) => {
+            const next = { ...(show.trFromBy || {}), [part]: v.v };
+            const st = { ...show, trFromBy: next };
+            setShow((x) => ({ ...x, trFromBy: next }));
+            const how = (show.trBy || {})[part];
+            if (how) setOps((list) => [...list.filter((o) => !(o.op === "setTrans" && o.sheet === part)),
+              transOp(part, how, st)]);
+            say({ l: "왼쪽", r: "오른쪽", u: "위", d: "아래" }[v.v] + "에서 들어옵니다.");
+          });
+      },
+
+      /* ── 애니메이션 ── */
+      animGallery: () => say("오른쪽 ▾ 를 눌러 애니메이션을 고르세요."),
+
+      /* ── 슬라이드 쇼 · 녹음/녹화 ── */
+      showRecordHere: () => recordToggle(),
+      recFromStart: () => { setPart(0); recordToggle(); },
+      recPreview: () => { const u = narration[part];
+        if (!u) { say("이 슬라이드에는 녹음해 둔 것이 없습니다.", true); return; }
+        new Audio(u).play().catch(() => {}); say("녹음해 둔 것을 들려 줍니다."); },
+      recClear: () => { setNarration((q) => { const n = { ...q }; delete n[part]; return n; });
+        say((part + 1) + "번 슬라이드의 녹음을 지웠습니다."); },
+      useTimings: () => { setUseTimingsOn((v) => !v); say(useTimingsOn ? "저장해 둔 시간을 쓰지 않습니다." : "저장해 둔 시간대로 넘깁니다."); },
+      mediaCtl: () => { const next = !mediaCtlOn; setMediaCtlOn(next);
+        say(next ? "영상·소리에 재생 단추를 보입니다." : "영상·소리의 재생 단추를 감춥니다."); },
+      saveAsShow: () => { window.open("/api/doc/" + id + "/download", "_blank"); say("파일을 내려받습니다 — 열면 바로 발표가 시작되게 하려면 확장자를 .ppsx 로 바꾸십시오."); },
+      exportVideo: () => say("비디오로 내보내기는 이 시연본에서 못 합니다 — 「슬라이드 쇼」로 보여 주십시오.", true),
+
+      /* ── 검토 ── */
+      thesaurus: () => { const w = String(textOf(at) ?? "").trim().split(/\s+/)[0] || "";
+        if (!w) { say("먼저 글이 있는 글상자를 고르세요.", true); return; }
+        const found = THESAURUS[w];
+        say(found ? "«" + w + "» 와 비슷한 말: " + found.join(", ") : "«" + w + "» 는 사전에 없습니다."); },
+      researchPane: () => { setPanel(true); say("오른쪽 창에 이 슬라이드의 글을 모아 폈습니다."); },
+      translate: () => say("번역은 바깥 번역 서비스가 있어야 합니다 — 이 시연본에는 연결하지 않았습니다.", true),
+      language: () => say("이 시연본의 글은 모두 한국어로 다룹니다."),
+      noteNew: () => askText("새 메모", "메모(M):", "", (v) => { if (!v) return;
+        setSlideMemos((q) => ({ ...q, [part]: [...(q[part] || []), v] }));
+        setPanel(true);
+        say("메모를 달았습니다 — 화면에서만 보이고 파일에는 안 담깁니다."); }),
+      noteDel: () => { const list = slideMemos[part] || [];
+        if (!list.length) { say("지울 메모가 없습니다.", true); return; }
+        setSlideMemos((q) => ({ ...q, [part]: list.filter((_, i) => i !== memoAt % list.length) }));
+        say("메모를 지웠습니다."); },
+      noteNext: () => hopMemo(1),
+      notePrev: () => hopMemo(-1),
+      noteShow: () => { setPanel((v) => !v); say(panel ? "메모 창을 닫았습니다." : "오른쪽에 메모를 폈습니다."); },
+      trackAcceptAll: () => ACT.trackAccept(),
+      trackRejectAll: () => { while (track.list.length) { undo(); break; } setTrack({ ...track, list: [] }); say("고친 것을 모두 되돌렸습니다."); },
+      reviewEnd: () => { setPanel(false); setTrack({ ...track, show: false }); say("검토를 끝냈습니다."); },
+
+      /* ── 보기 ── */
+      grid: () => { const next = !guideOn; setGuideOn(next);
+        say(next ? "안내선을 보입니다 — 판 가운데 선입니다." : "안내선을 감췄습니다."); },
+      outlineView: () => { setPptView((v) => (v === "개요" ? "기본" : "개요")); },
+      sorterView: () => { setPptView((v) => (v === "여러 슬라이드" ? "기본" : "여러 슬라이드")); },
+      readingView: () => { setShow((x) => ({ ...x, on: true })); say("읽기용 보기로 보여 줍니다 — Esc 로 나옵니다."); },
+      resetView: () => { setPptView("기본"); say("기본 보기입니다."); },
+      masterSlide: () => say("슬라이드 마스터는 이 시연본에서 고칠 수 없습니다 — 레이아웃으로 배치를 바꾸십시오.", true),
+      masterHandout: () => say("유인물 마스터는 이 시연본에 없습니다 — 「인쇄」로 찍어 보십시오.", true),
+      masterNotes: () => say("슬라이드 노트 마스터는 이 시연본에 없습니다 — 「발표자 노트」로 적으십시오.", true),
+      gridLines: () => { setGridOn((v) => !v); say(gridOn ? "눈금선을 감췄습니다." : "눈금선을 보입니다."); },
+      gridSet: () => askBox("눈금 설정", [{ k: "n", label: "눈금 간격(%)", type: "num", value: String(gridStep) }],
+        (v) => { setGridStep(Math.max(1, Math.min(25, Number(v.n) || 5))); setGridOn(true); say("눈금 간격을 바꿨습니다."); }),
+      viewColor: () => { setColorMode("컬러"); say("컬러로 봅니다."); },
+      viewGray: () => { setColorMode("회색조"); say("회색조로 봅니다 — 인쇄할 때 어떻게 보이는지 확인용입니다."); },
+      viewBW: () => { setColorMode("흑백"); say("흑백으로 봅니다."); },
+      moveSplit: () => { setPanel((v) => !v); say("오른쪽 창 너비를 바꿨습니다."); },
+      switchWin: () => say("이 시연본은 한 창에서 하나의 자료만 엽니다 — 「새 창」으로 하나 더 여십시오."),
+    });
+  }
+
   const ON = {
     bold: cur.bold, italic: cur.italic, underline: cur.underline, wrap: cur.wrap,
     strike: cur.strike, supText: cur.vertAlign === "sup", subText: cur.vertAlign === "sub",
@@ -5216,6 +7033,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     alignL: cur.align === "left", alignC: cur.align === "center", alignR: cur.align === "right",
     vtop: cur.valign === "top", vmid: cur.valign === "middle", vbot: cur.valign === "bottom",
     freeze, panel, grid: showGrid, head: showHead, bar: showBar, showFx, protect: locked, protectBook: bookLocked,
+    gridPrint, headPrint,
     filter: !!filter, ruler, side, splitPane: split, macro: !!macro, calcOpt: manual,
     notesToggle: showNotes,
     "view기본": view === "기본", "view페이지 레이아웃": view === "페이지 레이아웃",
@@ -5230,8 +7048,8 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     const tOp3 = (op, extra, what) => {
       const sp = tsp();
       if (!sp) { say("표 안에서 고르세요.", true); return; }
-      setOps((list) => [...list, { sheet: sp[0], op, row: sp[1], col: sp[2],
-        rows: 0, cols: 0, text: null, num: null, flag: null, ...(extra || {}) }]);
+      setOps((list) => [...list, { sheet: sp[0] + tableShift(list, sp[0]), op, row: sp[1], col: sp[2],
+        rows: 0, cols: 0, text: null, num: null, flag: null, origSheet: sp[0], ...(extra || {}) }]);
       setWordDirty((v) => v + 1);
       say(what + " — 저장하면 문서에 들어갑니다.");
     };
@@ -5342,7 +7160,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     ACT.tableExcel = () => say("엑셀 표는 문서함에서 xlsx 를 따로 여세요.");
     ACT.quickTable = () => {
       const idx = at && at.startsWith("p:") ? Number(at.split(":")[1]) : -1;
-      setOps((list) => [...list, { sheet: 0, op: "insertTable", row: idx, col: 0,
+      setOps((list) => [...list, { sheet: 0, op: "insertTable", row: idx, col: 0, origRow: idx,
         rows: 3, cols: 3, text: null, num: null, flag: null }]);
       setWordDirty((v) => v + 1);
       say("3줄 3칸 표를 넣었습니다 — 저장하면 문서에 들어갑니다.");
@@ -5381,8 +7199,16 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     ACT.onlineVideo = () => say("온라인 비디오는 아직 넣을 수 없습니다. 링크로 대신하세요.");
     ACT.objectIns = () => say("개체 넣기는 아직입니다. 그림이나 표로 대신하세요.");
     ACT.inkEquation = () => say("손으로 쓴 수식은 아직입니다. 「수식」 메뉴에서 고르세요.");
-    ACT.charBorder = () => say("문자 테두리는 문서 라이브러리에 자리가 없어 아직 못 만듭니다.");
-    ACT.charShade = () => say("문자 음영은 형광펜으로 대신하세요.");
+    /* 문자 테두리·음영 — 서버는 처음부터 읽고 쓸 수 있었는데 단추만 막혀 있었다 */
+    ACT.charBorder = () => {
+      const on = !styleOf(at).charBorder;
+      setStyle({ charBorder: on });
+      say(on ? "글자에 테두리를 둘렀습니다." : "글자 테두리를 풀었습니다.");
+    };
+    ACT.charShade = () => pickColor("문자 음영", null, (c) => {
+      setStyle({ charShade: c || "none" });
+      say(c ? "글자 뒤에 색을 깔았습니다." : "문자 음영을 지웠습니다.");
+    });
     ACT.charEnclose = () => {
       if (!at) { say("넣을 자리를 고르세요.", true); return; }
       askText("문자 괄호 넣기", "괄호에 넣을 글자(1자):", "", (t) => {
@@ -5596,10 +7422,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
      워드 본문에 떠 있는 네모를 넣는다. 글자를 칠 수 있는 상자가 한 벌로 들어간다. */
   if (doc.type === "word") {
     const hereS = () => (at && at.startsWith("p:") ? Number(at.split(":")[1]) : -1);
-    const shapeOp = (kind, w, h, what) => {
-      /* 모양·자리·감싸기를 한 글자로 묶어 보낸다 — 「rect|right|square」 */
+    const shapeOp = (kind, w, h, what, label) => {
+      /* 모양·자리·감싸기·적을 글을 한 글자로 묶어 보낸다 — 「rect|right|square|글」 */
       setOps((list) => [...list, { sheet: 0, op: "insertShape", row: hereS(), col: 0,
-        rows: w, cols: h, text: kind + "|" + shapePlace.where + "|" + shapePlace.wrap,
+        rows: w, cols: h,
+        text: kind + "|" + shapePlace.where + "|" + shapePlace.wrap + "|" + (label || ""),
         num: null, flag: null }]);
       setWordDirty((v) => v + 1);
       say(what + " — " + placeLabel() + ", 저장하면 문서에 들어갑니다.");
@@ -5631,7 +7458,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     ]) ACT["wshp:" + k2] = () => shapeOp(kind, w, h, label);
 
     ACT.shape = () => shapeOp("rect", 160, 60, "네모를 넣었습니다");
-    ACT.textBox = () => shapeOp("rect", 200, 80, "텍스트 상자를 넣었습니다");
+    // 텍스트 상자는 이름대로 글을 담는다 — 빈 네모만 들어가면 단추 이름과 하는 일이 다르다
+    ACT.textBox = () => askText("텍스트 상자", "넣을 글(T):", "", (t) => {
+      if (t == null) return;
+      shapeOp("rect", 200, 80, "텍스트 상자를 넣었습니다", t);
+    });
     /* WordArt · 아이콘 · SmartArt · 차트는 아직 제 모양이 아니다 —
        도형이나 글자로 자리를 잡아 주고, 그 사실을 알린다 */
     ACT.wordArt = () => {
@@ -5840,10 +7671,12 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     ACT.coverPage = () => askText("표지", "문서 제목(T):", "제목을 적으세요", (t) => {
       if (t == null) return;
       const today = new Date().toISOString().slice(0, 10);
+      /* flag: true 는 「그 줄 앞에」 — 표지는 문서 맨 앞에 와야 한다.
+         날짜 → 회사 → 제목 차례로 앞에 끼우면 제목·회사·날짜 순으로 선다. */
       setOps((list) => [...list,
-        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: today, num: null, flag: null },
-        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: "동아닷컴", num: null, flag: null },
-        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: t, num: null, flag: null }]);
+        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: today, num: null, flag: true },
+        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: "동아닷컴", num: null, flag: true },
+        { sheet: 0, op: "insertPara", row: 0, col: 0, rows: 0, cols: 0, text: t, num: null, flag: true }]);
       setWordDirty((v) => v + 3);
       say("표지를 넣었습니다 — 저장하면 문서에 들어갑니다.");
     });
@@ -6038,8 +7871,8 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     const tblOp = (op, extra) => {
       const sp = spot();
       if (!sp) { say("표 안에서 고르세요.", true); return false; }
-      setOps((list) => [...list, { sheet: sp.t, op, row: sp.r, col: sp.c,
-        rows: 0, cols: 0, text: null, num: null, flag: null, ...(extra || {}) }]);
+      setOps((list) => [...list, { sheet: sp.t + tableShift(list, sp.t), op, row: sp.r, col: sp.c,
+        rows: 0, cols: 0, text: null, num: null, flag: null, origSheet: sp.t, ...(extra || {}) }]);
       setWordDirty((v) => v + 1);
       return true;
     };
@@ -6115,7 +7948,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       const rows = Math.max(1, Math.min(50, Number(v.rows) || 3));
       const cols = Math.max(1, Math.min(20, Number(v.cols) || 3));
       const idx = at && at.startsWith("p:") ? Number(at.split(":")[1]) : -1;
-      setOps((list) => [...list, { sheet: 0, op: "insertTable", row: idx, col: 0,
+      setOps((list) => [...list, { sheet: 0, op: "insertTable", row: idx, col: 0, origRow: idx,
         rows, cols, text: null, num: null, flag: null }]);
       setWordDirty((v2) => v2 + 1);
       say(rows + "줄 " + cols + "칸 표를 넣었습니다 — 저장하면 문서에 들어갑니다.");
@@ -6180,8 +8013,11 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     const sentence = (t) => t.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (m2, a2, b2) => a2 + b2.toUpperCase());
     const title = (t) => t.toLowerCase().replace(/\b([a-z])/g, (m2, c2) => c2.toUpperCase());
     const swap = (t) => [...t].map((c2) => (c2 === c2.toUpperCase() ? c2.toLowerCase() : c2.toUpperCase())).join("");
-    setText(at, how === "upper" ? was.toUpperCase() : how === "lower" ? was.toLowerCase()
-      : how === "sentence" ? sentence(was) : how === "title" ? title(was) : swap(was), true);
+    const out = how === "upper" ? was.toUpperCase() : how === "lower" ? was.toLowerCase()
+      : how === "sentence" ? sentence(was) : how === "title" ? title(was) : swap(was);
+    if (out === was) { say("대문자·소문자가 있는 글자가 없어 바뀐 것이 없습니다."); return; }
+    setText(at, out, true);
+    say("대/소문자를 바꿨습니다.");
   };
   for (const how of ["sentence", "lower", "upper", "title", "toggle"]) ACT["case:" + how] = () => recase(how);
   ACT.changeCase = () => recase("toggle");
@@ -6327,7 +8163,7 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
     if (it.k === "shapeGal") return (
       <span className="rb-gal" key={i}>
         {Object.keys(SHAPES).map((kk) => (
-          <button key={kk} type="button" title={SHAPES[kk].t} onClick={() => addShape(kk)}>
+          <button key={kk} type="button" title={SHAPES[kk].t} onClick={() => (doc.type === "slides" ? artAdd(kk) : addShape(kk))}>
             <span style={{ width: 15, height: 15, display: "block" }}>
               <ShapeArt kind={kk} fill="#dbe7f7" edge="#1b4ea8" />
             </span>
@@ -6834,7 +8670,9 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
           </div>
         </div>
       )}
-      <div className="oe-stage" style={{ position: "relative" }}>
+      <div className="oe-stage" style={{ position: "relative",
+        backgroundImage: sheetBgUrl ? `url(${sheetBgUrl})` : undefined,
+        backgroundSize: sheetBgUrl ? "cover" : undefined }}>
       <InkLayer ink={ink} setInk={setInk} />
       <ShapeLayer shapes={shapes} setShapes={setShapes} sel={selShape} setSel={pickShapes}
         pending={pending} onDraw={drawShape} editing={editing} setEditing={setEditing}
@@ -6974,30 +8812,289 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
         </div>
       )}
 
+      {/* ───────── PPT · 발표 화면 ───────── */}
+      {show.on && doc?.type === "slides" && showList.length > 0 && (() => {
+        const si = showList[Math.min(showAt, showList.length - 1)];
+        const trKind = (show.trBy || {})[si];
+        const tr = trKind === "morph" ? null : MOVE_CSS[trKind];
+        const next = showList[showAt + 1];
+        const sec = Math.max(0, Math.floor((Date.now() - showFrom) / 1000)) + tick * 0;
+        const mm = String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+        return (
+          <div className="oe-show" onClick={() => showGo(1)}
+            onContextMenu={(e) => { e.preventDefault(); showGo(-1); }}>
+            <div className={"oe-show-page" + (tr ? " " + tr : "")
+                + (colorMode === "회색조" ? " gray" : colorMode === "흑백" ? " bw" : "")} ref={showRef}
+              style={{ aspectRatio: String(doc.ratio || 16 / 9),
+                background: bgBy[si] || undefined,
+                animationDuration: (show.trMs || 700) + "ms" }}
+              key={si}>
+              {drawSlide(si, true)}
+            </div>
+            <div className="oe-show-bar" onClick={(e) => e.stopPropagation()}>
+              <button type="button" onClick={() => showGo(-1)} title="이전">◀</button>
+              <span>{showAt + 1} / {showList.length}</span>
+              <button type="button" onClick={() => showGo(1)} title="다음">▶</button>
+              <span className="oe-show-clock" title="예행 연습 — 시작한 뒤 걸린 시간">⏱ {mm}</span>
+              <button type="button" onClick={() => setShow((x) => ({ ...x, presenter: !x.presenter }))}
+                title="발표자 보기">👤</button>
+              <button type="button" onClick={() => setShow((x) => ({ ...x, on: false }))} title="끝내기(Esc)">✕</button>
+            </div>
+            {show.presenter && (
+              <div className="oe-show-next" onClick={(e) => e.stopPropagation()}>
+                <b>다음 슬라이드</b>
+                {next === undefined ? <p className="empty">마지막입니다</p> : (
+                  <div className="oe-show-thumb" style={{ aspectRatio: String(doc.ratio || 16 / 9) }}>
+                    {drawSlide(next, false)}
+                  </div>
+                )}
+                <b className="oe-show-note-t">발표자 노트</b>
+                <p className="oe-show-note">
+                  {("n:" + si in edits ? edits["n:" + si] : doc.parts[si]?.notes) || "— 적어 둔 것이 없습니다 —"}
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ───────── PPT · 개요 보기 ───────── */}
+      {p?.kind === "slide" && pptView === "개요" && (
+        <div className="oe-outline">
+          {doc.parts.map((q, i) => (
+            <div key={i} className={"oe-ol-slide" + (i === part ? " on" : "")}
+              onClick={() => { setPart(i); setAt(null); }}>
+              <span className="oe-ol-no">{i + 1}</span>
+              <div>
+                {(q.cells || []).filter((c) => (c.shape || "text") === "text").map((c, j) => (
+                  <p key={c.at} className={j === 0 ? "t" : ""}>
+                    {(c.at in edits ? edits[c.at] : c.text) || "(빈 글상자)"}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ───────── PPT · 여러 슬라이드 ───────── */}
+      {p?.kind === "slide" && pptView === "여러 슬라이드" && (
+        <div className="oe-sorter">
+          {doc.parts.map((q, i) => (
+            <div key={i} className={"oe-sort-one" + (i === part ? " on" : "")}
+              onClick={() => { setPart(i); setAt(null); }}
+              draggable onDragStart={() => setFilmDrag(i)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => { e.preventDefault(); filmDrop(i); }}>
+              <span className="oe-sort-no">{i + 1}</span>
+              <div className="oe-sort-page" style={{ aspectRatio: String(doc.ratio || 16 / 9) }}>
+                {drawSlide(i, false)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* ───────── PPT ───────── */}
-      {p?.kind === "slide" && (
-        <div className="oe-slide-wrap">
-          <div className="oe-slide">
-            {p.cells.map((c) => {
-              const st = styleOf(c.at);
-              const b = c.box || { x: 5, y: 5, w: 90, h: 10 };
-              return (
-                <textarea key={c.at} value={textOf(c.at)}
-                  className={"oe-box" + (at === c.at ? " on" : "") + (key(c.at) in edits || key(c.at) in styles ? " touched" : "")}
-                  style={{
-                    left: b.x + "%", top: b.y + "%", width: b.w + "%", height: b.h + "%",
-                    fontWeight: st.bold ? 700 : undefined,
-                    fontStyle: st.italic ? "italic" : undefined,
-                    textDecoration: st.underline ? "underline" : undefined,
-                    fontSize: st.size ? Math.max(9, st.size * 0.8) + "px" : undefined,
-                    color: st.color && st.color !== "none" ? st.color : undefined,
-                    textAlign: st.align || undefined,
-                  }}
-                  onFocus={() => { setAt(c.at); setTo(null); }}
-                  onChange={(e) => setText(c.at, e.target.value, true)} />
-              );
-            })}
-            {p.cells.length === 0 && <p className="empty">글상자가 없는 슬라이드입니다.</p>}
+      {p?.kind === "slide" && pptView === "기본" && (
+        <div className="oe-ppt">
+          {/* 왼쪽 — 슬라이드 미리보기. PPT 처럼 눌러서 옮겨 다닌다 */}
+          <div className="oe-films">
+            {doc.parts.map((q, i) => (
+              <React.Fragment key={"f" + i}>
+              {sections[i] && (
+                <button type="button" className={"oe-sect" + (sectionShut ? " shut" : "")}
+                  onClick={() => setSectionShut((v) => !v)}>
+                  {sectionShut ? "▸" : "▾"} {sections[i]}
+                </button>
+              )}
+              {!(sectionShut && !sections[i] && Object.keys(sections).length > 0) && (
+              <div key={i} className={"oe-film" + (i === part ? " on" : "") + ((show.hidden || []).includes(i) ? " off" : "")
+                  + (filmDrag === i ? " lift" : "")}
+                draggable
+                onDragStart={() => setFilmDrag(i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); filmDrop(i); }}
+                onDragEnd={() => setFilmDrag(null)}
+                onClick={() => { setPart(i); setAt(null); setTo(null); }}
+                title={q.name + ((show.hidden || []).includes(i) ? " (숨김)" : "") + " — 끌어서 차례를 바꿉니다"}>
+                <span className="oe-film-no">{i + 1}</span>
+                <div className="oe-film-page">
+                  {(q.cells || []).map((c) => {
+                    const b = c.box || { x: 5, y: 5, w: 90, h: 10 };
+                    const kind = c.shape || "text";
+                    const st = { ...(c.style || {}), ...(styles[c.at] || {}) };
+                    const txt = c.at in edits ? edits[c.at] : c.text || "";
+                    return (
+                      <div key={c.at} className={"oe-film-box k-" + kind}
+                        style={{ left: b.x + "%", top: b.y + "%", width: b.w + "%", height: b.h + "%",
+                          fontWeight: st.bold ? 700 : undefined, textAlign: st.align || undefined }}>
+                        {kind === "pic" && c.src ? <img src={c.src} alt="" />
+                          : kind === "art" ? <span className="oe-art"><ShapeArt kind={c.art || c.src || "rect"}
+                              fill={st.fill && st.fill !== "none" ? st.fill : SHAPE_FILL} edge={SHAPE_EDGE} /></span>
+                          : kind === "table" ? String(txt).split("\n")[0].replace(/\t/g, " ")
+                          : txt.slice(0, 40)}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              )}
+              </React.Fragment>
+            ))}
+            <button type="button" className="oe-film-add" onClick={() => slideAdd("titleBody")}>＋ 새 슬라이드</button>
+          </div>
+
+          <div className="oe-slide-wrap">
+            <div className={"oe-slide" + (trSpin ? " " + (MOVE_CSS[(show.trBy || {})[part]] || "") : "")
+                + (colorMode === "회색조" ? " gray" : colorMode === "흑백" ? " bw" : "")
+                + (drawBox ? " drawing" : "")}
+              ref={slideBox} key={"sl" + part + ":" + trSpin}
+              style={{ aspectRatio: String(doc.ratio || 16 / 9),
+                ...TFROM_CSS[(show.trFromBy || {})[part] || "l"],
+                zoom: zoom !== 100 ? zoom / 100 : undefined,
+                background: bgBy[part] || undefined,
+                animationDuration: (show.trMs || 700) + "ms",
+                backgroundImage: gridOn
+                  ? `linear-gradient(to right,#c9d2de 1px,transparent 1px),linear-gradient(to bottom,#c9d2de 1px,transparent 1px)`
+                  : undefined,
+                backgroundSize: gridOn ? gridStep + "% " + gridStep + "%" : undefined }}
+              onMouseDown={drawBox ? (e) => startDrawBox(e) : undefined}>
+              {p.cells.map((c) => {
+                const kind = c.shape || "text";
+                const st = styleOf(c.at);
+                const live = boxDrag && boxDrag.at === c.at ? boxDrag.box : null;
+                const b = live || c.box || { x: 5, y: 5, w: 90, h: 10 };
+                const spot = { left: b.x + "%", top: b.y + "%", width: b.w + "%", height: b.h + "%" };
+                /* 미리 보기 — 「미리 보기」를 누른 뒤 한 번만, 고쳐 쓰는 화면에서 그대로 움직인다 */
+                const pvHow = pvRun ? (show.animBy || {})[c.at] : null;
+                const pvCls = pvHow ? " " + (MOVE_CSS[pvHow] || "") : "";
+                const pvKey = c.at + (pvCls ? ":" + pvRun : "");
+                const pvTm = pvCls
+                  ? { animationDuration: ((animTime[c.at] || {}).ms ?? 500) + "ms",
+                      animationDelay: ((animTime[c.at] || {}).d ?? 0) + "ms",
+                      ...FROM_CSS[(animTime[c.at] || {}).f || "bottom"] }
+                  : null;
+                /* 그림·표 같은 것은 고칠 글자가 없으니 보여 주기만 한다 */
+                if (kind === "art") return (
+                  <div key={pvKey} className={"oe-boxwrap art" + (at === c.at ? " on" : "")
+                      + (boxPicked === c.at ? " picked" : "") + pvCls}
+                    style={{ ...spot, ...pvTm }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation();
+                      setAt(c.at); setBoxPicked(c.at); openCtx(e, SLIDE_BOX_MENU); }}>
+                    <span className="oe-art">
+                      <ShapeArt kind={c.art || c.src || "rect"} fill={st.fill && st.fill !== "none" ? st.fill : SHAPE_FILL} edge={SHAPE_EDGE} />
+                    </span>
+                    <span className={"oe-boxbar" + (boxPicked === c.at ? " picked" : "")}
+                      title="끌어서 옮깁니다 — 누른 뒤 Delete 로 지웁니다"
+                      onMouseDown={(e) => { startBox(e, c, "move"); setBoxPicked(c.at);
+                        document.activeElement?.blur?.(); }} />
+                    <textarea value={textOf(c.at)}
+                      className={"oe-box" + (at === c.at ? " on" : "")}
+                      style={{
+                        fontWeight: st.bold ? 700 : undefined,
+                        fontSize: st.size ? Math.max(9, st.size * slideZoom) + "px" : undefined,
+                        color: st.color && st.color !== "none" ? st.color : undefined,
+                        textAlign: st.align || "center",
+                      }}
+                      onFocus={() => { setAt(c.at); setTo(null); }}
+                      onChange={(e) => setText(c.at, e.target.value, true)} />
+                    {at === c.at && <span className="oe-grip" onMouseDown={(e) => startBox(e, c, "size")} />}
+                  </div>
+                );
+                if (kind !== "text") return (
+                  <div key={pvKey} className={"oe-obj k-" + kind + (at === c.at ? " on" : "") + pvCls}
+                    style={{ ...spot, ...pvTm }}
+                    onMouseDown={(e) => startBox(e, c, "move")}
+                    title={kind === "pic" ? "그림" : kind === "table" ? "표" : c.text || "도형"}>
+                    {kind === "pic" && c.src ? <img src={c.src} alt="" />
+                      : kind === "table" ? (
+                        <table className="oe-sl-tbl live"><tbody>
+                          {String(textOf(c.at) ?? "").split("\n").map((row, ri) => (
+                            <tr key={ri}>{row.split("\t").map((td, ci) => (
+                              <td key={ci}><input value={td}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onFocus={() => { setAt(c.at); setTo(null); }}
+                                onChange={(e) => tableCellSet(c.at, ri, ci, e.target.value)} /></td>
+                            ))}</tr>
+                          ))}
+                        </tbody></table>)
+                      : <span className="oe-obj-tag">{c.text || "도형"}</span>}
+                    {at === c.at && <span className="oe-grip" onMouseDown={(e) => startBox(e, c, "size")} />}
+                  </div>
+                );
+                return (
+                  <div key={pvKey} className={"oe-boxwrap" + (at === c.at ? " on" : "")
+                      + (boxPicked === c.at ? " picked" : "") + (st.valign ? " va-" + st.valign : "") + pvCls}
+                    style={{ ...spot, ...pvTm, background: st.fill && st.fill !== "none" ? st.fill : undefined,
+                      outline: st.edge && st.edge !== "none" ? "2px solid " + st.edge : undefined }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation();
+                      setAt(c.at); setBoxPicked(c.at);
+                      openCtx(e, SLIDE_BOX_MENU); }}>
+                    <span className={"oe-boxbar" + (boxPicked === c.at ? " picked" : "")}
+                      title="끌어서 옮깁니다 — 누른 뒤 Delete 로 지웁니다"
+                      onMouseDown={(e) => { startBox(e, c, "move"); setBoxPicked(c.at);
+                        document.activeElement?.blur?.(); }} />
+                    <textarea value={textOf(c.at)}
+                      className={"oe-box" + (at === c.at ? " on" : "") + (key(c.at) in edits || key(c.at) in styles ? " touched" : "")}
+                      style={{
+                        fontWeight: st.bold ? 700 : undefined,
+                        fontStyle: st.italic ? "italic" : undefined,
+                        textDecoration: [st.underline ? "underline" : "", st.strike ? "line-through" : ""]
+                          .filter(Boolean).join(" ") || undefined,
+                        fontSize: st.size ? Math.max(9, st.size * slideZoom) + "px" : undefined,
+                        color: st.color && st.color !== "none" ? st.color : undefined,
+                        fontFamily: st.font || undefined,
+                        textAlign: st.align === "dist" ? "justify" : st.align || undefined,
+                        textAlignLast: st.align === "dist" ? "justify" : undefined,
+                        letterSpacing: st.spacing ? st.spacing * 0.6 + "px" : undefined,
+                        lineHeight: st.lineSpacing || undefined,
+                        columnCount: st.cols && st.cols > 1 ? st.cols : undefined,
+                        background: st.highlight && st.highlight !== "none" ? HL_HEX[st.highlight] : undefined,
+                        filter: st.fx === "glow" ? "drop-shadow(0 0 7px #4a86d8) drop-shadow(0 0 3px #4a86d8)" : undefined,
+                        WebkitBoxReflect: st.fx === "reflect"
+                          ? "below 2px linear-gradient(transparent 40%, #ffffff66)" : undefined,
+                        WebkitMaskImage: st.fx === "soft"
+                          ? "radial-gradient(closest-side, #000 62%, transparent 100%)" : undefined,
+                        maskImage: st.fx === "soft"
+                          ? "radial-gradient(closest-side, #000 62%, transparent 100%)" : undefined,
+                        boxShadow: st.fx === "shadow" ? "4px 4px 6px #00000055" : undefined,
+                        textShadow: st.tshadow ? "2px 2px 2px #00000055" : undefined,
+                        writingMode: st.vert ? "vertical-rl" : undefined,
+                        paddingLeft: st.indent ? st.indent * 12 + "px" : undefined,
+                      }}
+                      onFocus={() => { setAt(c.at); setTo(null); }}
+                      onChange={(e) => setText(c.at, e.target.value, true)} />
+                    {at === c.at && <span className="oe-grip" onMouseDown={(e) => startBox(e, c, "size")} />}
+                  </div>
+                );
+              })}
+              {p.cells.length === 0 && <p className="empty">빈 슬라이드입니다 — 「삽입 › 텍스트 상자」로 글상자를 넣으십시오.</p>}
+              {band2 && (
+                <div className="oe-band" style={{ left: Math.min(band2.x0, band2.x1) + "%", top: Math.min(band2.y0, band2.y1) + "%",
+                  width: Math.abs(band2.x1 - band2.x0) + "%", height: Math.abs(band2.y1 - band2.y0) + "%" }} />
+              )}
+              {guideOn && <><span className="oe-guide v" /><span className="oe-guide h" /></>}
+              {cameoOn && <video ref={cameoRef} className="oe-cameo" autoPlay muted playsInline />}
+            </div>
+            {media[part] && (
+              <div className="oe-media">
+                <b>{media[part].name}</b>
+                {media[part].kind === "video"
+                  ? <video src={media[part].url} controls={mediaCtlOn} />
+                  : <audio src={media[part].url} controls={mediaCtlOn} />}
+                <button type="button" className="b sm" onClick={() => setMedia((q) => { const n = { ...q }; delete n[part]; return n; })}>빼기</button>
+              </div>
+            )}
+            {showNotes && (
+              <div className="oe-notes">
+                <label htmlFor="oe-notes-in">발표자 노트 — 보는 사람에게는 안 보입니다</label>
+                <textarea id="oe-notes-in" rows={3}
+                  value={"n:" + part in edits ? edits["n:" + part] : (p.notes || "")}
+                  placeholder="이 슬라이드에서 할 말을 적어 두십시오."
+                  onChange={(e) => setText("n:" + part, e.target.value, true)} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -7099,6 +9196,10 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       )}
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPick} />
       <input ref={themeFileRef} type="file" accept=".thmx,.xml" hidden onChange={onThemeFile} />
+      <input ref={bgRef} type="file" accept="image/*" hidden onChange={onSheetBg} />
+      <input ref={albumRef} type="file" accept="image/*" multiple hidden onChange={onAlbum} />
+      <input ref={audioRef} type="file" accept="audio/*" hidden onChange={onMedia} />
+      <input ref={videoRef} type="file" accept="video/*" hidden onChange={onMedia} />
 
       {/* 테마 색 사용자 지정 — 엑셀처럼 12칸을 하나씩 고른다 */}
       {customColors && (
@@ -7271,6 +9372,33 @@ export default function DocEdit({ id, name, onClose, minH = 0, files = [] }) {
       {/* ───────── 오른쪽 속성 ───────── */}
       {panel && showTools && (
         <aside className="oe-panel">
+          {doc.type === "slides" && (
+            <>
+              {/* 선택 창 — 파워포인트처럼 이 장의 개체를 앞에 있는 것부터 늘어놓는다 */}
+              <h4>개체</h4>
+              {(doc.parts[part]?.cells || []).length === 0
+                ? <p className="empty">이 슬라이드에는 개체가 없습니다.</p>
+                : [...(doc.parts[part].cells || [])].reverse().map((c2) => (
+                    <button type="button" key={c2.at}
+                      className={"oe-objrow" + (at === c2.at ? " on" : "")}
+                      onClick={() => { setAt(c2.at); setBoxPicked(c2.at); }}>
+                      <span className="oe-objk">{({ text: "글상자", art: "도형", pic: "그림", table: "표" })[c2.shape || "text"] || "개체"}</span>
+                      <span className="oe-objt">
+                        {String((c2.at in edits ? edits[c2.at] : c2.text) || "").split("\n")[0].slice(0, 20) || "(빈 칸)"}
+                      </span>
+                    </button>
+                  ))}
+              <h4>메모</h4>
+              {(slideMemos[part] || []).length === 0
+                ? <p className="empty">이 슬라이드에는 메모가 없습니다 — 「검토 › 새 메모」로 답니다.</p>
+                : (slideMemos[part] || []).map((m2, i) => (
+                    <div key={i} className={"oe-memo" + (i === memoAt % Math.max(1, (slideMemos[part] || []).length) ? " on" : "")}>
+                      <b>{i + 1}.</b> {m2}
+                    </div>
+                  ))}
+              {clip.current ? <><h5>복사해 둔 것</h5><div className="oe-memo">{String(clip.current).slice(0, 200)}</div></> : null}
+            </>
+          )}
           <h4>속성</h4>
           {!at && <p className="empty">칸을 고르면 속성이 보입니다.</p>}
           {at && (
