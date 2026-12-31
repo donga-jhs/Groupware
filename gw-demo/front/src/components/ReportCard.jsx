@@ -39,6 +39,13 @@ export function toHtml(text) {
     const line = raw.trim();
     if (!line) { if (list) { out.push("<" + list.tag + ">" + list.items.join("") + "</" + list.tag + ">"); list = null; } continue; }
 
+    // 표는 서버가 붙여넣기 원본에서 그대로 떼어 둔 것이다. 글자로 바꾸면 태그가 그대로 보인다.
+    if (line.startsWith("<table")) {
+      if (list) { out.push("<" + list.tag + ">" + list.items.join("") + "</" + list.tag + ">"); list = null; }
+      out.push(line);
+      continue;
+    }
+
     const heading = line.match(/^(#{1,6})\s*(.+)$/);
     const bullet = line.match(/^[-*·]\s+(.+)$/);
     const numbered = line.match(/^\d+[.)]\s+(.+)$/);

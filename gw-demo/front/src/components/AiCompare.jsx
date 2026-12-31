@@ -26,6 +26,36 @@ function Attachment({ file, remove }) {
   </div>;
 }
 
+/**
+ * 붙여넣은 내용에서 표를 떼어낸다.
+ *
+ * 한글이나 엑셀의 표를 평문으로 받으면 칸 구조가 통째로 사라진다. 실제로 받아 보면
+ * 한 줄에 한 칸씩 쪼개져 들어와 어디까지가 한 행인지 알 수 없다. 그 상태로 AI 에 넘기면
+ * 열을 헷갈려 판매가 자리에 합계를 적는다.
+ *
+ * 클립보드에는 평문과 함께 HTML 도 들어 있고, 거기엔 표가 표인 채로 남아 있다.
+ * 그쪽을 읽어 칸 구조를 지키고, 글에는 [[표1]] 자리만 남긴다.
+ */
+function splitTables(html, already) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const found = [];
+  for (const table of Array.from(doc.querySelectorAll("table"))) {
+    const grid = Array.from(table.rows)
+      .map(row => Array.from(row.cells).flatMap(cell => {
+        const text = (cell.textContent || "").replace(/\s+/g, " ").trim();
+        // 가로로 합쳐진 칸은 그 수만큼 빈 칸을 채워야 아래 행과 열이 맞는다.
+        return [text, ...Array(Math.max(0, (cell.colSpan || 1) - 1)).fill("")];
+      }))
+      .filter(row => row.some(cell => cell));
+    if (grid.length < 2) continue;
+    found.push(grid);
+    table.replaceWith(doc.createTextNode("\n[[표" + (already + found.length) + "]]\n"));
+  }
+  const text = (doc.body.textContent || "").replace(/\r/g, "").replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n").trim();
+  return { text, tables: found };
+}
+
 function combineSources(parts) {
   const labels = parts.map((_, i) => parts.length === 1 ? "" : "[파일 " + (i + 1) + "]\n");
   let remaining = 6000 - labels.join("\n\n").length;
@@ -71,6 +101,8 @@ export default function AiCompare({ onClose }) {
   const [chatId, setChatId] = useState(null);
   const [models, setModels] = useState([]);
   const [model, setModel] = useState("");
+  // 붙여넣은 표. 글에는 [[표1]] 자리만 남고 칸 값은 여기 있다가 전송할 때 같이 간다.
+  const [tables, setTables] = useState([]);
 
   // 지난 대화 목록. 왼쪽에 제목으로 세운다.
   const loadChats = () => api.get("/api/ai/chats").then(setChats).catch(() => {});
@@ -228,11 +260,14 @@ export default function AiCompare({ onClose }) {
       }
       // 문서를 만들어 달라는 말이면 대화창에서 기다리지 않는다.
       // 몇 분이 걸려서 창을 닫으면 사라지기 때문이다. 서버가 뒤에서 만들고 카드로 남긴다.
-      if (looksLikeDocument(content, sourceText)) {
+      // 표를 붙여넣었으면 기안서다. 짧게 적었어도 대화창에서 기다리게 하지 않는다.
+      if (tables.length || looksLikeDocument(content, sourceText)) {
         const { id } = await api.post("/api/ai/report", {
           prompt: sourceText ? content + "\n\n[첨부 내용]\n" + sourceText : content,
           model,
+          tables,
         });
+        setTables([]);
         setTurns([...turns, { ...turn, reportId: id, answer: "",
           sourceText: files.length ? sourceText : undefined }]);
         await keep(content, "", id);
@@ -318,7 +353,15 @@ export default function AiCompare({ onClose }) {
             onChange={e => setAsk(e.target.value)}
             onPaste={e => {
               const images = Array.from(e.clipboardData.files).filter(f => ["image/png", "image/jpeg"].includes(f.type));
-              if (images.length) { e.preventDefault(); attach(images); }
+              if (images.length) { e.preventDefault(); attach(images); return; }
+              const html = e.clipboardData.getData("text/html");
+              if (!html || !/<table/i.test(html)) return;
+              const picked = splitTables(html, tables.length);
+              if (!picked.tables.length) return;
+              e.preventDefault();
+              setTables([...tables, ...picked.tables]);
+              const box = input.current;
+              setAsk(ask.slice(0, box.selectionStart) + picked.text + ask.slice(box.selectionEnd));
             }}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {

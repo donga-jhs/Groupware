@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import ApprovalSummary from "./ApprovalSummary";
 import { useAuth } from "../App";
 import ApprovalAttachment, { canPreviewApprovalFile } from "./ApprovalAttachment";
 
@@ -31,7 +32,7 @@ function ApprovalTitle({ title, onOpen }) {
   </button>;
 }
 
-export default function ApprovalDocument({ document, onClose, children }) {
+export default function ApprovalDocument({ document, onClose, children, taskId }) {
   const { users } = useAuth();
   const dialog = useRef(null);
   const [attachment, setAttachment] = useState(null);
@@ -50,6 +51,7 @@ export default function ApprovalDocument({ document, onClose, children }) {
       <header className="my-head">
         <h2>{document.title || "제목 없음"}</h2>
       </header>
+      {taskId && <ApprovalSummary taskId={taskId} />}
       <dl className="approval-draft-meta">
         <dt>기안양식</dt><dd>{metadata.formName || "—"}</dd>
         <dt>문서번호</dt><dd>{metadata.number || "—"}</dd>

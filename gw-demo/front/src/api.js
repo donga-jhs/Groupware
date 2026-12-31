@@ -44,6 +44,7 @@ async function call(method, url, body, isForm) {
 export const api = {
   get: (url) => call("GET", url),
   post: (url, body) => call("POST", url, body),
+  put: (url, body) => call("PUT", url, body),
   form: (url, formData) => call("POST", url, formData, true),
   del: (url) => call("DELETE", url),
 };

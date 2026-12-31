@@ -37,14 +37,14 @@ public class AskController {
     private static final Logger log = LoggerFactory.getLogger(AskController.class);
 
     /** 근거로 읽힐 문서 수. 늘리면 더 많이 보지만 모델이 읽는 시간이 그만큼 길어진다 */
-    private static final int SOURCES = 4;
+    private static final int BASE_SOURCES = 4;
     /** 문서 한 건에서 읽어 줄 길이. 문단 하나가 이 아래라 보통 그대로 들어간다 */
-    private static final int CHARS_PER_SOURCE = 1000;
+    private static final int BASE_CHARS_PER_SOURCE = 1000;
     /**
      * 답 길이. GPU 가 없어 글 쓰는 속도가 초당 서너 글자라, 길게 잡으면 그만큼 기다린다.
      * 사내 안내 답은 몇 줄이면 되므로 짧게 끊는다.
      */
-    private static final int OUTPUT_TOKENS = 1200;
+    private static final int BASE_OUTPUT_TOKENS = 1200;
     /**
      * 답을 준 뒤에도 모델을 메모리에 두는 시간.
      *
@@ -52,9 +52,9 @@ public class AskController {
      * 100 초가 넘어 답 쓰는 시간보다 길었다. 30 분 두면 이어서 묻는 사람은 한 번만 겪는다.
      * 안 쓰면 알아서 내려가 메모리를 돌려준다.
      */
-    private static final String KEEP_ALIVE = "30m";
+    private static final String BASE_KEEP_ALIVE = "30m";
 
-    private static final String RULES = """
+    private static final String BASE_RULES = """
             너는 사내 그룹웨어의 안내자다. 아래 <문서> 안에 적힌 내용만 가지고 답하라.
             - 문서에 없는 것은 지어내지 말고 "사내 문서에서 찾지 못했습니다" 라고 답하라.
             - 답에 쓴 내용은 [1] [2] 처럼 몇 번 문서에서 가져왔는지 표시하라.
@@ -70,9 +70,22 @@ public class AskController {
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(3)).build();
 
+    /** 모델 고르기와 설정은 한 곳에서 본다 — 두 군데에 두면 한쪽만 고치는 일이 생긴다. */
+    private final DraftController writer;
+    private final PromptStore prompts;
+
+    // 참고 문서 수와 답 길이는 쓰면서 맞춰 가는 값이다. DB 에 있으면 그것을 쓴다.
+    private int SOURCES() { return prompts.number("ASK_SOURCES", BASE_SOURCES); }
+    private int CHARS_PER_SOURCE() { return prompts.number("ASK_CHARS_PER_SOURCE", BASE_CHARS_PER_SOURCE); }
+    private int OUTPUT_TOKENS() { return prompts.number("ASK_TOKENS", BASE_OUTPUT_TOKENS); }
+    private String KEEP_ALIVE() { return prompts.text("ASK_KEEP_ALIVE", BASE_KEEP_ALIVE); }
+    private String RULES() { return prompts.of("ASK", BASE_RULES); }
+
     public AskController(SearchService search, AuthService auth, ObjectMapper json,
-                         JdbcTemplate jdbc,
+                         JdbcTemplate jdbc, DraftController writer, PromptStore prompts,
                          @Value("${GW_AI_URL:http://127.0.0.1:11434}") String ollama) {
+        this.writer = writer;
+        this.prompts = prompts;
         this.search = search;
         this.auth = auth;
         this.json = json;
@@ -89,7 +102,7 @@ public class AskController {
         }
         String question = input.question().trim();
         long started = System.currentTimeMillis();
-        String model = DraftController.pickModel(input.model());
+        String model = writer.pickModel(input.model());
 
         // 볼 수 있는 문서 안에서만 찾는다.
         // 못 볼 문서를 AI 에게 주고 "빼고 답해" 라고 해봐야 지키지 않는다 — 원문을 못 열어도
@@ -98,18 +111,18 @@ public class AskController {
         List<String> keys = SearchService.keysOf(user);
         // 문서가 아니라 문단을 받는다. 한 문서에서 걸린 대목이 둘이면 둘 다 읽혀야
         // 5만 글자짜리 명세서에서도 답이 든 대목이 빠지지 않는다.
-        List<SearchService.Hit> hits = search.searchChunks(question, keys, SOURCES);
+        List<SearchService.Hit> hits = search.searchChunks(question, keys, SOURCES());
         if (hits.isEmpty()) {
             String none = "사내 문서에서 찾지 못했습니다.";
             note(user, question, none, null, List.of(), model, started);
             return ResponseEntity.ok(Map.of("answer", none, "sources", List.of()));
         }
-        StringBuilder prompt = new StringBuilder(RULES).append("\n<문서>\n");
+        StringBuilder prompt = new StringBuilder(RULES()).append("\n<문서>\n");
         List<Map<String, String>> sources = new ArrayList<>();
         Map<String, Map<String, String>> sameText = new LinkedHashMap<>();
         int number = 0;
         for (SearchService.Hit hit : hits) {
-            if (number >= SOURCES) break;
+            if (number >= SOURCES()) break;
             // 문서 전체가 아니라 걸린 문단만 읽힌다.
             // 5만 글자짜리 명세서를 통째로 주면 앞머리 1500자만 가서 정작 답이 든 대목이 빠지고,
             // 읽는 데만 1분 넘게 간다. 문단은 1000자 아래라 서너 건을 줘도 금방 읽는다.
@@ -127,7 +140,7 @@ public class AskController {
 
             number++;
             prompt.append("[").append(number).append("] ").append(hit.title()).append("\n")
-                    .append(text.length() > CHARS_PER_SOURCE ? text.substring(0, CHARS_PER_SOURCE) : text)
+                    .append(text.length() > CHARS_PER_SOURCE() ? text.substring(0, CHARS_PER_SOURCE()) : text)
                     .append("\n\n");
             var one = new LinkedHashMap<String, String>();
             one.put("no", String.valueOf(number));
@@ -144,9 +157,9 @@ public class AskController {
             String body = json.writeValueAsString(Map.of(
                     "model", model,
                     "stream", false,
-                    "keep_alive", KEEP_ALIVE,
+                    "keep_alive", KEEP_ALIVE(),
                     "messages", List.of(Map.of("role", "user", "content", prompt.toString())),
-                    "options", Map.of("temperature", 0, "num_predict", OUTPUT_TOKENS)));
+                    "options", Map.of("temperature", 0, "num_predict", OUTPUT_TOKENS())));
             HttpRequest req = HttpRequest.newBuilder(URI.create(ollama + "/api/chat"))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))

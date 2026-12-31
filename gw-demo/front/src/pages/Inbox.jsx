@@ -107,7 +107,8 @@ export default function Inbox({ view, filter }) {
             </tbody>
           </table>
       </div>}
-      {reference && <ApprovalDocument document={reference} onClose={() => setReference(null)}>
+      {reference && <ApprovalDocument document={reference} taskId={selectedTask?.taskId}
+          onClose={() => setReference(null)}>
         {view === "pending" && selectedTask?.actionable && <div className="btns">
           <button type="button" className="b ok" onClick={() => act(selectedTask.taskId, "approve")}>승인</button>
           <button type="button" className="b no" onClick={() => act(selectedTask.taskId, "reject")}>반려</button>

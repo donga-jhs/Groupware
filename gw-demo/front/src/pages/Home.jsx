@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import MorningBriefing from "../components/MorningBriefing";
 import { Link, useNavigate } from "react-router-dom";
 import { api, fmtDt } from "../api";
 import { useAuth } from "../App";
@@ -138,6 +139,7 @@ export default function Home() {
   return (
     <section className="portal-home">
       <h2 className="ttl">메인</h2>
+      <MorningBriefing />
 
       <div className="dash">
         <Link className="kpi kpi-go" to="/inbox?view=pending">

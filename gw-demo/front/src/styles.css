@@ -1069,6 +1069,7 @@ table.t.fo-t td{font-size:12.5px;color:#49525f;border-bottom:1px solid #f2f5f9;p
 @media (max-width:1280px){
   .schedule-layout-open{grid-template-columns:52px minmax(0,1fr) 300px}
   .schedule-layout-open.schedule-layout-collapsed{grid-template-columns:52px minmax(0,1fr) 300px}
+  .schedule-layout-open .schedule-sidebar .schedule-said,
   .schedule-layout-open .schedule-sidebar .schedule-mini,
   .schedule-layout-open .schedule-sidebar .schedule-group-row,
   .schedule-layout-open .schedule-sidebar .schedule-group-list{display:none}
@@ -1077,6 +1078,7 @@ table.t.fo-t td{font-size:12.5px;color:#49525f;border-bottom:1px solid #f2f5f9;p
   .schedule-layout-open,
   .schedule-layout-open.schedule-layout-collapsed{grid-template-columns:218px minmax(0,1fr)}
   .schedule-layout-open .schedule-drawer{grid-column:1 / -1;position:static;max-height:none}
+  .schedule-layout-open .schedule-sidebar .schedule-said,
   .schedule-layout-open .schedule-sidebar .schedule-mini,
   .schedule-layout-open .schedule-sidebar .schedule-group-row,
   .schedule-layout-open .schedule-sidebar .schedule-group-list{display:revert}
@@ -1089,6 +1091,14 @@ table.t.fo-t td{font-size:12.5px;color:#49525f;border-bottom:1px solid #f2f5f9;p
 .schedule-sidebar{min-width:0;background:#f7f8fc;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink)}
 .schedule-sidebar-top,.schedule-mini-head{display:flex;align-items:center;gap:4px}
 .schedule-sidebar-top{justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--line)}
+/* 말로 적는 칸 — 사이드바 폭을 따라간다. 고정 px 로 두면 좁은 화면에서 단추가 밀려 나간다 */
+.schedule-said{padding:10px 0;border-bottom:1px solid var(--line)}
+.schedule-said>label{display:block;font-size:12px;font-weight:600;color:var(--ink);margin-bottom:4px}
+.schedule-said-row{display:flex;gap:4px;align-items:center}
+.schedule-said-row input{flex:1 1 auto;min-width:0;font-size:12px;padding:5px 7px;
+  border:1px solid var(--line);border-radius:6px;background:#fff}
+.schedule-said-row button{flex:0 0 auto;white-space:nowrap}
+.schedule-said>small{display:block;margin-top:4px;font-size:11px;color:#6b7280}
 .schedule-mini-head strong{margin-right:auto}
 .schedule-mini{padding:10px 0}
 .schedule-mini-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;align-items:center;gap:2px;font-size:12px}
@@ -2104,3 +2114,343 @@ dialog.gw-chat{position:fixed;inset:auto;margin:0;z-index:1200;width:min(1180px,
 .gw-draft-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--line); background: #fff; }
 .gw-draft-top b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw-draft-body { height: calc(100% - 52px); overflow: auto; padding: 18px 20px 26px; background: #fff; }
+
+/* ───────── PPT — 슬라이드 미리보기 · 글상자 다루기 ───────── */
+.oe-ppt{display:flex;gap:10px;align-items:flex-start}
+.oe-films{flex:0 0 clamp(96px,11vw,168px);max-height:52vh;overflow-y:auto;
+  background:#eef1f5;border:1px solid var(--line);border-top:0;padding:6px;display:flex;flex-direction:column;gap:6px}
+.oe-film{display:flex;gap:4px;align-items:flex-start;cursor:pointer}
+.oe-film-no{flex:0 0 1.4em;text-align:right;font-size:11px;color:#6b7684;padding-top:2px}
+.oe-film-page{position:relative;flex:1;aspect-ratio:16/9;background:#fff;border:1px solid #c7cdd6;overflow:hidden}
+.oe-film.on .oe-film-page{border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.oe-film.off .oe-film-page{opacity:.45}
+.oe-film-box{position:absolute;font-size:4px;line-height:1.15;overflow:hidden;color:#333}
+.oe-film-box img{width:100%;height:100%;object-fit:contain}
+.oe-film-box.k-other{border:1px dotted #b4bcc7}
+.oe-film-add{margin-top:4px;font-size:11px;padding:4px;border:1px dashed #9aa5b1;background:#fff;
+  border-radius:3px;cursor:pointer;color:#45506080}
+.oe-film-add:hover{border-color:var(--accent);color:var(--accent)}
+.oe-ppt .oe-slide-wrap{flex:1;min-width:0}
+.oe-boxwrap,.oe-obj{position:absolute}
+.oe-boxwrap .oe-box{position:static;width:100%;height:100%}
+.oe-boxbar{position:absolute;left:0;right:0;top:-7px;height:7px;cursor:move;
+  background:transparent;border-radius:2px}
+.oe-boxwrap:hover .oe-boxbar,.oe-boxwrap.on .oe-boxbar{background:#9db4d8}
+.oe-obj{border:1px dashed #c3cad6;overflow:hidden;cursor:move;background:#fafbfd}
+.oe-obj.on{border:1.5px solid var(--accent)}
+.oe-obj img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.oe-obj-tag{display:block;text-align:center;font-size:11px;color:#6b7684;padding-top:6px}
+.oe-grip{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#fff;
+  border:1.5px solid var(--accent);border-radius:1px;cursor:nwse-resize;z-index:3}
+/* 고른 글상자는 맨 위로 — 겹쳐 놓으면 아래 것이 눌리지 않는다(PPT 도 고른 것이 위에 온다) */
+.oe-boxwrap.on,.oe-obj.on{z-index:5}
+.oe-film.lift{opacity:.4}
+.oe-film:active{cursor:grabbing}
+.oe-obj.k-table{background:#fff;overflow:auto}
+.oe-sl-tbl{width:100%;height:100%;border-collapse:collapse;font-size:11px;pointer-events:none}
+.oe-sl-tbl td{border:1px solid #c7cdd6;padding:2px 4px}
+
+/* ───────── PPT — 발표(슬라이드 쇼) 화면 ───────── */
+.oe-show{position:fixed;inset:0;z-index:400;background:#0b0d10;display:flex;
+  align-items:center;justify-content:center;cursor:pointer}
+.oe-show-page{position:relative;width:min(96vw,calc(92vh*16/9));background:#fff;overflow:hidden;
+  box-shadow:0 0 40px #0008}
+.oe-pv-txt{position:absolute;white-space:pre-wrap;overflow:hidden;line-height:1.3}
+.oe-pv-obj{position:absolute;overflow:hidden}
+.oe-pv-obj img{width:100%;height:100%;object-fit:contain}
+.oe-show-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;
+  align-items:center;background:#1b1f25cc;color:#e8ecf2;padding:6px 14px;border-radius:999px;
+  font-size:13px;cursor:default}
+.oe-show-bar button{background:none;border:0;color:#e8ecf2;font-size:15px;cursor:pointer;padding:2px 6px}
+.oe-show-bar button:hover{color:#fff;background:#ffffff22;border-radius:4px}
+.oe-show-clock{opacity:.8;font-variant-numeric:tabular-nums}
+.oe-show-next{position:fixed;right:16px;top:16px;width:clamp(180px,18vw,300px);
+  background:#1b1f25dd;color:#e8ecf2;padding:8px;border-radius:6px;font-size:12px;cursor:default}
+.oe-show-thumb{position:relative;background:#fff;margin-top:6px;overflow:hidden;font-size:4px;color:#333}
+.oe-show-thumb .oe-pv-txt{line-height:1.1}
+
+/* 전환·움직임 */
+@keyframes oePush{from{transform:translate(var(--oe-tx,-100%),var(--oe-ty,0))}to{transform:none}}
+@keyframes oeWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes oeFade{from{opacity:0}to{opacity:1}}
+@keyframes oeFly{from{transform:translate(var(--oe-fx,0),var(--oe-fy,40%));opacity:0}to{transform:none;opacity:1}}
+@keyframes oeWheel{from{transform:rotate(-12deg) scale(.85);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeMorph{from{transform:scale(1.06);opacity:.2}to{transform:none;opacity:1}}
+@keyframes oeAppear{from{visibility:hidden}to{visibility:visible}}
+@keyframes oeZoom{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeSpin{from{transform:rotate(-180deg);opacity:0}to{transform:none;opacity:1}}
+.oe-m-push{animation-name:oePush}
+.oe-m-wipe{animation-name:oeWipe}
+.oe-m-fade{animation-name:oeFade}
+.oe-m-fly{animation-name:oeFly}
+.oe-m-wheel{animation-name:oeWheel}
+.oe-m-morph{animation-name:oeMorph}
+.oe-m-appear{animation-name:oeAppear}
+.oe-m-zoom{animation-name:oeZoom}
+.oe-m-spin{animation-name:oeSpin}
+.oe-m-push,.oe-m-wipe,.oe-m-fade,.oe-m-fly,.oe-m-wheel,.oe-m-morph,
+.oe-m-appear,.oe-m-zoom,.oe-m-spin{animation-timing-function:ease-out;animation-fill-mode:both}
+.oe-notes{margin-top:6px;border:1px solid var(--line);border-top:0;background:#fbfcfe;padding:6px 8px}
+.oe-notes label{display:block;font-size:11px;color:#6b7684;margin-bottom:3px}
+.oe-notes textarea{width:100%;resize:vertical;font:inherit;font-size:12.5px;border:1px solid var(--line);
+  border-radius:3px;padding:4px 6px;background:#fff}
+.oe-show-note-t{display:block;margin-top:8px}
+.oe-show-note{margin:4px 0 0;white-space:pre-wrap;line-height:1.45;opacity:.9}
+.oe-sl-tbl.live{pointer-events:auto}
+.oe-sl-tbl.live td{padding:0}
+.oe-sl-tbl.live input{width:100%;border:0;background:transparent;font:inherit;padding:2px 4px;outline:none}
+.oe-sl-tbl.live input:focus{background:#eaf2ff}
+/* 「눌러야 나타나는」 글상자는 발표 중에 자리만 희미하게 보여 준다 */
+.oe-pv-txt.wait{opacity:0;cursor:pointer}
+.oe-pv-txt.wait:hover{opacity:.12;outline:1px dashed #ffffff66}
+
+/* ───────── PPT — 구역 · 개요 보기 · 여러 슬라이드 · 눈금선 · 카메오 ───────── */
+.oe-sect{display:block;width:100%;text-align:left;font-size:11px;font-weight:600;color:#45506a;
+  background:#dfe5ee;border:0;border-radius:3px;padding:3px 5px;cursor:pointer;margin-top:4px}
+.oe-sect:hover{background:#d2dae6}
+.oe-slide.gray{filter:grayscale(1)}
+.oe-slide.bw{filter:grayscale(1) contrast(2.2)}
+.oe-slide.drawing{cursor:crosshair}
+.oe-band{position:absolute;border:1px dashed #1b4ea8;background:#1b4ea812;pointer-events:none;z-index:6}
+.oe-cameo{position:absolute;right:2%;bottom:3%;width:18%;aspect-ratio:4/3;object-fit:cover;
+  border:2px solid #fff;border-radius:6px;box-shadow:0 2px 8px #0004;z-index:7}
+.oe-media{margin-top:6px;display:flex;align-items:center;gap:8px;font-size:12px;
+  border:1px solid var(--line);border-top:0;background:#fbfcfe;padding:6px 8px}
+.oe-media video{max-height:18vh;max-width:40%}
+.oe-media audio{flex:1}
+.oe-boxwrap.va-middle .oe-box{display:flex;align-items:center}
+.oe-boxwrap.va-bottom .oe-box{display:flex;align-items:flex-end}
+.oe-outline{max-height:52vh;overflow:auto;border:1px solid var(--line);border-top:0;background:#fff;padding:8px}
+.oe-ol-slide{display:flex;gap:8px;padding:6px 4px;border-bottom:1px solid #eef1f5;cursor:pointer}
+.oe-ol-slide.on{background:#eaf2ff}
+.oe-ol-no{flex:0 0 2em;text-align:right;color:#6b7684;font-size:12px}
+.oe-ol-slide p{margin:0 0 2px;font-size:13px;color:#45506a}
+.oe-ol-slide p.t{font-weight:700;font-size:15px;color:#1f2430}
+.oe-sorter{display:flex;flex-wrap:wrap;gap:10px;max-height:52vh;overflow:auto;
+  border:1px solid var(--line);border-top:0;background:#eef1f5;padding:10px}
+.oe-sort-one{width:clamp(130px,15vw,200px);cursor:pointer}
+.oe-sort-no{font-size:11px;color:#6b7684}
+.oe-sort-page{position:relative;background:#fff;border:1px solid #c7cdd6;overflow:hidden;font-size:5px;color:#333}
+.oe-sort-one.on .oe-sort-page{border:2px solid var(--accent)}
+.oe-sort-page .oe-pv-txt{line-height:1.15}
+.oe-memo{font-size:12px;background:#fff8e6;border:1px solid #e8dcb8;border-radius:3px;
+  padding:5px 7px;margin-bottom:5px;white-space:pre-wrap}
+.oe-memo.on{border-color:var(--accent);background:#eaf2ff}
+.oe-show-page.gray{filter:grayscale(1)}
+.oe-show-page.bw{filter:grayscale(1) contrast(2.2)}
+.oe-boxwrap.picked{outline:2px solid var(--accent);outline-offset:2px}
+.oe-boxbar.picked{background:var(--accent)}
+
+/* ───────── PPT — 전환 효과 40종
+   파워포인트 갤러리에 있는 이름을 다 싣고 9종만 움직이게 두면, 나머지를 골라도
+   화면이 그냥 바뀌어 「되는 척」이 된다. 전부 제 모양을 내게 한다. ───────── */
+@keyframes oeSplit{from{clip-path:inset(50% 0 50% 0)}to{clip-path:inset(0)}}
+@keyframes oeCut{from{opacity:1}to{opacity:1}}
+@keyframes oeShape{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes oePull{from{transform:translate(var(--oe-tx,-100%),var(--oe-ty,0))}to{transform:none}}
+@keyframes oeCover{from{transform:translate(var(--oe-tx,-100%),var(--oe-ty,0))}to{transform:none}}
+@keyframes oeBlink{0%{opacity:0}30%{opacity:1}60%{opacity:0}100%{opacity:1}}
+@keyframes oeFall{from{transform:perspective(900px) rotateX(-70deg);transform-origin:bottom;opacity:0}to{transform:none;opacity:1}}
+@keyframes oeDrape{from{transform:translateY(-30%) scaleY(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeCurtain{from{clip-path:inset(0 50% 0 50%)}to{clip-path:inset(0)}}
+@keyframes oeWind{0%{transform:translateX(12%) skewX(-8deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes oePrestige{from{transform:scale(.6) rotate(6deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeShatter{from{clip-path:polygon(0 0,35% 0,20% 100%,0 100%);opacity:.2}to{clip-path:polygon(0 0,100% 0,100% 100%,0 100%);opacity:1}}
+@keyframes oeCrush{from{transform:scaleY(.1);opacity:.3}to{transform:none;opacity:1}}
+@keyframes oePeel{from{transform:perspective(900px) rotateY(-80deg);transform-origin:left;opacity:.3}to{transform:none;opacity:1}}
+@keyframes oePageCurl{from{transform:perspective(1200px) rotateY(-55deg) translateX(20%);transform-origin:right;opacity:.4}to{transform:none;opacity:1}}
+@keyframes oeAirplane{from{transform:translateX(60%) rotate(-8deg) scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeOrigami{from{transform:perspective(900px) rotateX(70deg) scale(.8);opacity:.2}to{transform:none;opacity:1}}
+@keyframes oeDissolve{0%{opacity:0;filter:blur(6px)}100%{opacity:1;filter:none}}
+@keyframes oeChecker{from{clip-path:inset(0 0 0 100%)}50%{clip-path:inset(0 0 0 40%)}to{clip-path:inset(0)}}
+@keyframes oeBlinds{from{clip-path:repeating-linear-gradient(to bottom,#000 0 0)}to{clip-path:inset(0)}}
+@keyframes oeClock{from{clip-path:polygon(50% 50%,50% 0,50% 0)}
+  25%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 50%)}
+  50%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,50% 100%)}
+  75%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 50%)}
+  to{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 0)}}
+@keyframes oeRipple{from{clip-path:circle(0% at 50% 50%);filter:blur(4px)}to{clip-path:circle(75% at 50% 50%);filter:none}}
+@keyframes oeHoneycomb{from{transform:scale(.4) rotate(-12deg);opacity:0;filter:blur(3px)}to{transform:none;opacity:1;filter:none}}
+@keyframes oeGlitter{0%{opacity:0;filter:brightness(2.2)}60%{opacity:1;filter:brightness(1.4)}100%{opacity:1;filter:none}}
+@keyframes oeVortex{from{transform:rotate(-300deg) scale(.1);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeShred{from{clip-path:repeating-linear-gradient(to right,#000 0 0);transform:scaleX(.9);opacity:.2}to{transform:none;opacity:1}}
+@keyframes oeSwitch{from{transform:perspective(1000px) rotateY(90deg)}to{transform:none}}
+@keyframes oeFlip{from{transform:perspective(1000px) rotateX(90deg)}to{transform:none}}
+@keyframes oeGallery{from{transform:translateX(35%) scale(.8);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeCube{from{transform:perspective(1200px) rotateY(-80deg) translateX(30%);transform-origin:left}to{transform:none}}
+@keyframes oeDoors{from{clip-path:inset(0 50% 0 50%)}to{clip-path:inset(0)}}
+@keyframes oeBox{from{transform:perspective(1200px) rotateX(-80deg) translateY(30%);transform-origin:top}to{transform:none}}
+@keyframes oeComb{from{clip-path:inset(0 100% 0 0)}50%{clip-path:inset(0 30% 0 0)}to{clip-path:inset(0)}}
+
+.oe-m-split{animation-name:oeSplit}
+.oe-m-cut{animation-name:oeCut;animation-duration:1ms!important}
+.oe-m-shape{animation-name:oeShape}
+.oe-m-pull{animation-name:oePull}
+.oe-m-cover{animation-name:oeCover}
+.oe-m-blink{animation-name:oeBlink}
+.oe-m-fall{animation-name:oeFall}
+.oe-m-drape{animation-name:oeDrape}
+.oe-m-curtain{animation-name:oeCurtain}
+.oe-m-wind{animation-name:oeWind}
+.oe-m-prestige{animation-name:oePrestige}
+.oe-m-shatter{animation-name:oeShatter}
+.oe-m-crush{animation-name:oeCrush}
+.oe-m-peel{animation-name:oePeel}
+.oe-m-pageCurl{animation-name:oePageCurl}
+.oe-m-airplane{animation-name:oeAirplane}
+.oe-m-origami{animation-name:oeOrigami}
+.oe-m-dissolve{animation-name:oeDissolve}
+.oe-m-checker{animation-name:oeChecker}
+.oe-m-blinds{animation-name:oeBlinds}
+.oe-m-clock{animation-name:oeClock}
+.oe-m-ripple{animation-name:oeRipple}
+.oe-m-honeycomb{animation-name:oeHoneycomb}
+.oe-m-glitter{animation-name:oeGlitter}
+.oe-m-vortex{animation-name:oeVortex}
+.oe-m-shred{animation-name:oeShred}
+.oe-m-switch{animation-name:oeSwitch}
+.oe-m-flip{animation-name:oeFlip}
+.oe-m-gallery{animation-name:oeGallery}
+.oe-m-cube{animation-name:oeCube}
+.oe-m-doors{animation-name:oeDoors}
+.oe-m-box{animation-name:oeBox}
+.oe-m-comb{animation-name:oeComb}
+.oe-m-split,.oe-m-cut,.oe-m-shape,.oe-m-pull,.oe-m-cover,.oe-m-blink,.oe-m-fall,.oe-m-drape,
+.oe-m-curtain,.oe-m-wind,.oe-m-prestige,.oe-m-shatter,.oe-m-crush,.oe-m-peel,.oe-m-pageCurl,
+.oe-m-airplane,.oe-m-origami,.oe-m-dissolve,.oe-m-checker,.oe-m-blinds,.oe-m-clock,.oe-m-ripple,
+.oe-m-honeycomb,.oe-m-glitter,.oe-m-vortex,.oe-m-shred,.oe-m-switch,.oe-m-flip,.oe-m-gallery,
+.oe-m-cube,.oe-m-doors,.oe-m-box,.oe-m-comb{animation-timing-function:ease-out;animation-fill-mode:both}
+
+/* 애니메이션에만 쓰는 것 — 글상자 하나가 움직인다 */
+@keyframes oeFloat{from{transform:translateY(25%);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeBounce{0%{transform:translateY(-40%);opacity:0}60%{transform:translateY(6%);opacity:1}80%{transform:translateY(-3%)}100%{transform:none}}
+@keyframes oePulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes oeColorWave{0%{filter:hue-rotate(0)}50%{filter:hue-rotate(90deg)}100%{filter:hue-rotate(0)}}
+@keyframes oeShake{0%,100%{transform:none}20%{transform:translateX(-4%)}40%{transform:translateX(4%)}60%{transform:translateX(-2%)}80%{transform:translateX(2%)}}
+@keyframes oeGrowShrink{0%{transform:scale(1)}50%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes oeBlur{from{filter:blur(8px);opacity:0}to{filter:none;opacity:1}}
+@keyframes oeDarken{from{filter:brightness(1)}to{filter:brightness(.55)}}
+@keyframes oeLighten{from{filter:brightness(1)}to{filter:brightness(1.6)}}
+@keyframes oeSpinFade{from{transform:rotate(-120deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes oeWheelLine{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+.oe-m-float{animation-name:oeFloat}
+.oe-m-bounce{animation-name:oeBounce}
+.oe-m-pulse{animation-name:oePulse}
+.oe-m-colorWave{animation-name:oeColorWave}
+.oe-m-shake{animation-name:oeShake}
+.oe-m-spin2{animation-name:oeSpin}
+.oe-m-grow{animation-name:oeGrowShrink}
+.oe-m-blur{animation-name:oeBlur}
+.oe-m-darken{animation-name:oeDarken}
+.oe-m-lighten{animation-name:oeLighten}
+.oe-m-spinFade{animation-name:oeSpinFade}
+.oe-m-wheelLine{animation-name:oeWheelLine}
+.oe-m-float,.oe-m-bounce,.oe-m-pulse,.oe-m-colorWave,.oe-m-shake,.oe-m-spin2,.oe-m-grow,
+.oe-m-blur,.oe-m-darken,.oe-m-lighten,.oe-m-spinFade,.oe-m-wheelLine{animation-timing-function:ease-out;animation-fill-mode:both}
+/* 「확대/축소」로 넣은 미리보기 — 발표 중에 누르면 그 슬라이드로 */
+.oe-pv-obj.jump{cursor:zoom-in;transition:transform .15s}
+.oe-pv-obj.jump:hover{transform:scale(1.03)}
+
+/* 결재 문서 세 줄 요약 — 제목 바로 아래, 본문보다 눈에 먼저 들어오게 */
+.ai-summary {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #d9e2f1;
+  border-left: 3px solid #4a7dd8;
+  border-radius: 8px;
+  background: #f6f9ff;
+}
+.ai-summary h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #3a5a8c;
+}
+.ai-summary h3 small {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 11px;
+  color: #8a97a8;
+}
+.ai-summary-mark {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #4a7dd8;
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: .4px;
+}
+.ai-summary ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.ai-summary li {
+  margin: 4px 0;
+  line-height: 1.65;
+  color: #27313f;
+}
+.ai-summary-wait {
+  margin: 0;
+  color: #6d7a8c;
+  font-size: 13px;
+}
+.ai-summary-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: #97a0ad;
+}
+
+/* 아침 브리핑 — 홈 맨 위, 숫자 카드보다 먼저 읽히게 */
+.ai-brief {
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #eef4ff 0%, #f7f9fd 100%);
+  border: 1px solid #dde6f5;
+}
+.ai-brief-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #3a5a8c;
+}
+.ai-brief-counts {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.ai-brief-counts a {
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #d5e0f2;
+  color: #3a5a8c;
+  font-size: 12px;
+  text-decoration: none;
+}
+.ai-brief-counts a:hover {
+  background: #4a7dd8;
+  border-color: #4a7dd8;
+  color: #fff;
+}
+.ai-brief-text {
+  margin: 0;
+  line-height: 1.7;
+  color: #27313f;
+}
+/* 슬라이드 안내선 — 판 한가운데 긋는 선 */
+.oe-guide{position:absolute;background:#e06a4f;opacity:.6;pointer-events:none;z-index:6}
+.oe-guide.v{left:50%;top:0;bottom:0;width:1px}
+.oe-guide.h{top:50%;left:0;right:0;height:1px}
+
+/* 선택 창 — 슬라이드 개체 목록 */
+.oe-objrow{display:flex;gap:6px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);
+  border-radius:3px;background:#fff;padding:3px 6px;margin-bottom:3px;font:inherit;font-size:12px;cursor:pointer}
+.oe-objrow:hover{background:#eef4ff}
+.oe-objrow.on{background:#dcebff;border-color:#8ab4ff}
+.oe-objrow .oe-objk{flex:0 0 auto;color:#6b7684;font-size:11px}
+.oe-objrow .oe-objt{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -31,8 +32,12 @@ import java.util.concurrent.Executors;
 public class ReportController {
 
     private static final Logger log = LoggerFactory.getLogger(ReportController.class);
-    /** 보고서는 길다. 짧게 끊으면 문단 중간에서 멈춘다. */
-    private static final int OUTPUT_TOKENS = 4000;
+    /**
+     * 보고서는 길다. 짧게 끊으면 문단 중간에서 멈춘다.
+     *
+     * <p>같은 값이 AI 쪽에도 있어 따로 고치면 한쪽만 바뀐다. 분량은 그쪽 설정을 그대로 쓴다.
+     */
+    private int outputTokens() { return writer.documentTokens(); }
     private static final int PROMPT_LIMIT = 12000;
 
     /** 한 번에 한 건만 만든다. 두 건이 겹치면 CPU 를 나눠 써 둘 다 느려진다. */
@@ -68,7 +73,7 @@ public class ReportController {
                  where status = 'WORKING' and created_at < now() - interval '6 hours'
                 """);
         List<Map<String, Object>> left = jdbc.queryForList("""
-                select id, form_name, prompt, model from gw_ai_report where status = 'WORKING' order by id
+                select id, form_name, prompt, model, tables from gw_ai_report where status = 'WORKING' order by id
                 """);
         if (left.isEmpty()) return;
         log.info("만들다 끊긴 문서 {}건을 이어서 만듭니다", left.size());
@@ -77,11 +82,12 @@ public class ReportController {
             String kind = String.valueOf(row.get("form_name"));
             String prompt = String.valueOf(row.get("prompt"));
             String model = row.get("model") == null ? null : String.valueOf(row.get("model"));
-            worker.submit(() -> write(id, kind, "", prompt, model));
+            worker.submit(() -> write(id, kind, "", prompt, model, readJson(row.get("tables"))));
         }
     }
 
-    public record NewReport(Long formId, String prompt, String model) {}
+    public record NewReport(Long formId, String prompt, String model,
+            List<List<List<String>>> tables) {}
 
     /** 요청을 받아 카드를 만들고 바로 돌려준다. 글은 뒤에서 만든다. */
     @PostMapping
@@ -105,15 +111,17 @@ public class ReportController {
             formBody = String.valueOf(forms.get(0).get("body"));
         }
 
-        String model = DraftController.pickModel(input.model());
+        String model = writer.pickModel(input.model());
+        List<List<List<String>>> tables = ReportTables.clean(input.tables());
         Long id = jdbc.queryForObject("""
-                insert into gw_ai_report (login_id, form_id, form_name, prompt, model)
-                values (?, ?, ?, ?, ?) returning id
-                """, Long.class, me.loginId(), input.formId(), formName, input.prompt().trim(), model);
+                insert into gw_ai_report (login_id, form_id, form_name, prompt, model, tables)
+                values (?, ?, ?, ?, ?, cast(? as jsonb)) returning id
+                """, Long.class, me.loginId(), input.formId(), formName, input.prompt().trim(), model,
+                writeJson(tables));
 
         final String kind = formName;
         final String outline = formBody.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
-        worker.submit(() -> write(id, kind, outline, input.prompt().trim(), model));
+        worker.submit(() -> write(id, kind, outline, input.prompt().trim(), model, tables));
         return ResponseEntity.ok(Map.of("id", id, "status", "WORKING", "formName", formName));
     }
 
@@ -134,7 +142,7 @@ public class ReportController {
         AuthService.LoginUser me = auth.current(http);
         if (me == null) return ResponseEntity.status(401).body(Map.of("message", "로그인이 필요합니다."));
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                select id, form_id, form_name, prompt, title, content, status, fail_msg, model, created_at, done_at
+                select id, form_id, form_name, prompt, title, content, status, fail_msg, model, tables, created_at, done_at
                   from gw_ai_report where id = ? and login_id = ?
                 """, id, me.loginId());
         if (rows.isEmpty()) return ResponseEntity.status(404).body(Map.of("message", "없는 보고서입니다."));
@@ -149,14 +157,43 @@ public class ReportController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 뒤에서 도는 부분. 실패해도 카드에 까닭을 남긴다 — 빈 채로 두면 왜 안 됐는지 알 길이 없다. */
-    private void write(long id, String formName, String outline, String prompt, String model) {
+    /**
+     * 뒤에서 도는 부분. 세 단계로 나눈다.
+     *
+     * <p>1. 줄글을 쓴다 — 표는 자리만 남기고 AI 에 보내지 않는다.
+     * 2. 한국어를 다듬는다 — 숫자가 빠지면 다듬기를 버린다.
+     * 3. 표를 끼운다 — 붙여넣을 때 떼어 둔 값을 코드가 그대로 넣는다.
+     *
+     * <p>숫자가 모델을 거치지 않으므로 표에서 틀릴 수가 없다.
+     * 실패해도 카드에 까닭을 남긴다 — 빈 채로 두면 왜 안 됐는지 알 길이 없다.
+     */
+    private void write(long id, String formName, String outline, String givenPrompt, String model,
+            List<List<List<String>>> givenTables) {
         try {
+            String prompt = givenPrompt;
+            List<ReportTables.Block> tables = new ArrayList<>();
+            if (givenTables != null) {
+                for (var grid : givenTables) tables.add(new ReportTables.Block(grid, ""));
+            }
+            // 화면에서 표를 떼어내지 못했으면 — 평문으로 붙여넣은 경우 — 여기서 되살린다.
+            if (tables.isEmpty()) {
+                var rescued = rescueTables(prompt);
+                tables = rescued.blocks();
+                prompt = rescued.prompt();
+            }
+            // 표를 계산해 달라는 요청이면 여기서 칸이나 줄을 더한다. 식은 AI 가 쓰고 셈은 코드가 한다.
+            String mathNote = "";
+            if (!tables.isEmpty()) {
+                var counted = countTables(tables, prompt);
+                tables = counted.blocks();
+                mathNote = counted.note();
+            }
             String ask = "다음 내용을 바탕으로 " + formName + " 한 편을 작성하세요.\n"
                     + (outline.isBlank() ? "" : "양식의 항목: " + outline + "\n")
-                    + "첫 줄에 제목만 쓰고, 다음 줄부터 본문을 쓰세요. 항목이 있으면 그 순서를 지키세요.\n\n"
+                    + "첫 줄에 제목만 쓰고, 다음 줄부터 본문을 쓰세요. 항목이 있으면 그 순서를 지키세요.\n"
+                    + ReportTables.describe(tables) + "\n"
                     + "내용:\n" + prompt;
-            String written = writer.writeText(model, ask, OUTPUT_TOKENS);
+            String written = writer.writeText(model, ask, outputTokens());
             if (written.isBlank()) {
                 fail(id, "내용이 비어 있습니다. 적은 내용을 더 자세히 해 주세요.");
                 return;
@@ -170,6 +207,7 @@ public class ReportController {
                 content = written;
                 title = title.substring(0, 200);
             }
+            content = ReportTables.fill(writer.polish(content), tables) + mathNote;
             jdbc.update("""
                     update gw_ai_report set title = ?, content = ?, status = 'DONE', done_at = now()
                      where id = ?
@@ -181,6 +219,117 @@ public class ReportController {
             log.warn("보고서 {} 만들기 실패: {}", id, ex.toString());
             fail(id, "AI 서버에 연결하지 못했거나 시간이 초과됐습니다.");
         }
+    }
+
+    /** 표를 DB 에 넣을 모양으로. 표가 없으면 null 을 넣어 빈 배열과 구분한다. */
+    private String writeJson(List<List<List<String>>> tables) {
+        if (tables == null || tables.isEmpty()) return null;
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(tables);
+        } catch (Exception ex) {
+            log.warn("표를 저장하지 못했습니다: {}", ex.toString());
+            return null;
+        }
+    }
+
+    /** DB 에 넣어 둔 표를 돌려 읽는다. 읽다 깨지면 표 없이 만든다 — 글이라도 나오는 편이 낫다. */
+    @SuppressWarnings("unchecked")
+    private List<List<List<String>>> readJson(Object stored) {
+        if (stored == null) return List.of();
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readValue(String.valueOf(stored), List.class);
+        } catch (Exception ex) {
+            log.warn("저장된 표를 읽지 못했습니다: {}", ex.toString());
+            return List.of();
+        }
+    }
+
+    /**
+     * 평문으로 들어온 표를 되살려, 글에는 자리표시만 남긴다.
+     *
+     * <p>되살리기에 실패한 표는 건드리지 않고 글에 그대로 둔다 — AI 가 예전처럼 쓰게 되지만
+     * 적어도 숫자가 뒤섞인 표를 사실인 양 끼워 넣지는 않는다.
+     */
+    private record Rescued(String prompt, List<ReportTables.Block> blocks) {}
+
+    private Rescued rescueTables(String prompt) {
+        var candidates = TableRescue.findTables(prompt);
+        if (candidates.isEmpty()) return new Rescued(prompt, List.of());
+        List<ReportTables.Block> blocks = new ArrayList<>();
+        int restored = 0;
+        for (var one : candidates) {
+            // 먼저 코드가 묶어 본다. 값이 몇 개씩 이어지는지 세면 되는 일이라 아무리 길어도 안 틀리고,
+            // AI 를 부르지 않아 곧바로 끝난다. 모양이 특이해 못 묶을 때만 AI 에 맡긴다.
+            var rows = TableRescue.weave(one.cells());
+            if (rows.isEmpty()) rows = writer.rescueTable(one.cells());
+            if (rows.isEmpty()) {
+                // 되살리기에 실패해도 원문을 들고 간다. 글에 남겨 두면 AI 가 통째로 건너뛴다.
+                blocks.add(new ReportTables.Block(List.of(), String.join("\n", one.cells())));
+                log.info("표 되살리기 실패 — 칸 {}개는 원문 그대로 붙입니다", one.cells().size());
+                continue;
+            }
+            blocks.add(new ReportTables.Block(rows, ""));
+            restored++;
+        }
+        log.info("표 {}개 중 {}개를 되살렸습니다", candidates.size(), restored);
+        return new Rescued(TableRescue.replaceWithSlots(prompt, candidates, 1), blocks);
+    }
+
+    /**
+     * 문서에 적을 식을 다듬는다.
+     *
+     * <p>AI 가 식 칸에 쓰레기를 넣어 보낸 적이 있다. 받을 때 한 번 거르지만, 적을 때도 막는다 —
+     * 여기서 새면 결재 문서가 그대로 망가진다. 태그로 읽힐 글자를 지우고 길이를 자른다.
+     */
+    private static String safe(String text) {
+        // 식에 쓰일 수 있는 글자만 남긴다. 꺾쇠만 지우면 그 안에 있던 말이 그대로 남아
+        // SUM()]/thinkotlin/thinkotlin… 같은 줄이 문서에 찍힌다.
+        String clean = text.replaceAll("[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ_()\\[\\]+\\-*/.,%=\\s]", "")
+                .replaceAll("\\s+", " ").trim();
+        if (clean.length() > 120) return "(읽을 수 없는 식)";
+        return clean.isBlank() ? "(읽을 수 없는 식)" : clean;
+    }
+
+    private record Counted(List<ReportTables.Block> blocks, String note) {}
+
+    /**
+     * 표를 계산해 달라는 요청이면 칸이나 줄을 더한다.
+     *
+     * <p>무엇을 계산할지는 AI 가 정하고 셈은 코드가 한다. 쓴 식은 문서 끝에 적는다 —
+     * 결재자가 무엇을 어떻게 더했는지 볼 수 있어야 한다. 못 한 식도 적는다.
+     * 조용히 넘어가면 넣어 달라고 한 칸이 왜 없는지 아무도 모른다.
+     */
+    private Counted countTables(List<ReportTables.Block> blocks, String prompt) {
+        // 표마다 따로 물으면 AI 를 표 수만큼 부른다. 세 번 부르니 6분이 더 걸렸고
+        // 그중 한 번이 헛돌아 문서가 망가졌다. 한 번만 묻고 표 번호로 받는다.
+        List<List<List<String>>> restored = new ArrayList<>();
+        List<Integer> where = new ArrayList<>();
+        for (int i = 0; i < blocks.size(); i++) {
+            if (blocks.get(i).restored()) { restored.add(blocks.get(i).table()); where.add(i); }
+        }
+        if (restored.isEmpty()) return new Counted(blocks, "");
+        var answers = writer.askFormulas(prompt, restored);
+        if (answers.isEmpty()) return new Counted(blocks, "");
+
+        List<ReportTables.Block> made = new ArrayList<>(blocks);
+        List<String> applied = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        for (var entry : answers.entrySet()) {
+            int at = where.get(entry.getKey());
+            var result = TableMath.apply(blocks.get(at).table(), entry.getValue());
+            made.set(at, new ReportTables.Block(result.table(), ""));
+            applied.addAll(result.applied());
+            failed.addAll(result.failed());
+        }
+        if (applied.isEmpty() && failed.isEmpty()) return new Counted(blocks, "");
+        StringBuilder note = new StringBuilder("\n\n");
+        for (String one : applied) note.append("※ ").append(safe(one)).append('\n');
+        for (String one : failed) {
+            note.append("※ 계산하지 못했습니다: ").append(safe(one)).append('\n');
+        }
+        log.info("표 계산 — 적용 {}건, 실패 {}건", applied.size(), failed.size());
+        return new Counted(made, note.toString());
     }
 
     private void fail(long id, String why) {

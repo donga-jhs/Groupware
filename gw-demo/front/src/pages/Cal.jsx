@@ -89,6 +89,8 @@ export default function Cal() {
   const [found, setFound] = useState(null);   // null 이면 달력, 배열이면 찾은 결과
   const [msg, setMsg] = useState("");
   const [bad, setBad] = useState(false);
+  const [said, setSaid] = useState("");       // 말로 적은 일정
+  const [reading, setReading] = useState(false);
   const range = useRef({ from: "", to: "" });
 
   const say = (t, isBad) => {
@@ -287,6 +289,30 @@ export default function Cal() {
     setForm({ ...EMPTY, start_at: iso(start), end_at: iso(new Date(+start + 3600000)) });
   }
 
+  /**
+   * 말로 적은 일정을 등록 칸에 채운다.
+   *
+   * 채우기만 하고 저장하지 않는다 — 잘못 알아들은 일정이 말없이 달력에 박히면
+   * 그 뒤로는 아무도 이 칸을 쓰지 않는다. 맞는지 보고 「저장」을 누르는 것은 사람 몫이다.
+   */
+  async function readSaid() {
+    const text = said.trim();
+    if (!text || reading) return;
+    setReading(true);
+    say("일정을 읽는 중입니다…");
+    try {
+      const got = await api.post("/api/ai/schedule/parse", { text });
+      setAddingGroup(false);
+      setForm({ ...EMPTY, ...got });
+      setSaid("");
+      say("읽은 내용을 채웠습니다. 맞는지 보고 저장하세요.");
+    } catch (e) {
+      say(e.message, true);
+    } finally {
+      setReading(false);
+    }
+  }
+
   function moveMiniMonth(step) {
     setMiniMonth((month) => new Date(month.getFullYear(), month.getMonth() + step, 1));
   }
@@ -337,10 +363,25 @@ export default function Cal() {
         <aside className="schedule-sidebar" aria-label="일정 탐색">
           <div className="schedule-sidebar-top">
             {sidebar && <button className="b p" onClick={newSchedule}>새 일정</button>}
+
             <button className="schedule-icon" type="button" aria-label={sidebar ? "일정 메뉴 접기" : "일정 메뉴 펼치기"}
               aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>{sidebar ? "‹" : "›"}</button>
           </div>
           {sidebar && <>
+            <div className="schedule-said">
+              <label htmlFor="schedule-said">말로 잡기</label>
+              <div className="schedule-said-row">
+                <input
+                  id="schedule-said"
+                  value={said}
+                  placeholder="다음 주 화요일 오후 2시 개발팀 주간회의"
+                  onChange={(e) => setSaid(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") readSaid(); }} />
+                <button className="b sm" type="button" disabled={!said.trim() || reading}
+                  onClick={readSaid}>{reading ? "읽는 중" : "채우기"}</button>
+              </div>
+              <small>칸만 채웁니다. 저장은 직접 누르세요.</small>
+            </div>
             <div className="schedule-mini">
               <div className="schedule-mini-head"><strong>{year}년 {month + 1}월</strong>
                 <button className="schedule-icon" aria-label="미니 달력 이전 달" onClick={() => moveMiniMonth(-1)}>‹</button>

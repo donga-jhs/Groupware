@@ -24,6 +24,7 @@ import AdminJob from "./pages/AdminJob";
 import AdminSetting from "./pages/AdminSetting";
 import AdminApproval from "./pages/AdminApproval";
 import AdminAiLog from "./pages/AdminAiLog";
+import AdminAiPrompt from "./pages/AdminAiPrompt";
 import AdminLogin from "./pages/AdminLogin";
 
 const Ctx = createContext(null);
@@ -47,6 +48,7 @@ const adminGroups = [
   { name: "운영", items: [
     { url: "/admin/job", name: "정기 작업", Screen: AdminJob },
     { url: "/admin/setting", name: "환경설정", Screen: AdminSetting },
+    { url: "/admin/ai-prompt", name: "AI 지시문·설정", Screen: AdminAiPrompt },
   ] },
   // 평소에는 당사자만 보는 것들. 전체를 보는 길을 여기 하나로 모은다
   { name: "기록 보기", items: [
